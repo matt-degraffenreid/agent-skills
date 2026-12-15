@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "agent-skills",
+  "version": "1.0.0",
+  "description": "Production-tested, portable AI coding agent skills, deterministic validation scripts, and multi-stage autonomous SDLC rubrics.",
+  "owner": {
+    "name": "agent-skills maintainers"
+  },
+  "plugins": [
+    {
+      "name": "engineering-skills",
+      "description": "9 core engineering skills: Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release gating, atomic Conventional Commits, and codebase onboarding.",
+      "source": "./engineering",
+      "category": "development"
+    },
+    {
+      "name": "agent-architecture-skills",
+      "description": "2 agent design skills: Tool vs. Skill vs. Sub-Agent boundary architecture and persistent cognitive memory/ledger patterns.",
+      "source": "./agent-architecture",
+      "category": "ai-agents"
+    },
+    {
+      "name": "autonomous-sdlc-skills",
+      "description": "10 end-to-end autonomous SDLC pipeline skills covering intake/PRD synthesis, codebase recon, system architecture, DAG ticket sharding, Dev/QA stations, orchestrator invariants, spin watchdogs, UX/docs parity, and postmortem audits.",
+      "source": "./autonomous-sdlc",
+      "category": "automation"
+    },
+    {
+      "name": "product-and-craft-skills",
+      "description": "2 product and UX craft skills covering Laws of UX / Material 3 accessibility and build-vs-buy technical evaluation.",
+      "source": "./product-and-craft",
+      "category": "productivity"
+    }
+  ]
+}

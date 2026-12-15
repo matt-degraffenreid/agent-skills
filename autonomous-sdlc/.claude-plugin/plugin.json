@@ -1,0 +1,15 @@
+{
+  "name": "autonomous-sdlc-skills",
+  "displayName": "Autonomous SDLC Pipeline Skills",
+  "version": "1.0.0",
+  "description": "Multi-stage autonomous software delivery rubrics covering PM intake/PRD synthesis, codebase reconnaissance, architecture, DAG slicing, Dev/QA stations, orchestration, spin watchdogs, UX/docs parity, and postmortem audits.",
+  "category": "automation",
+  "keywords": [
+    "sdlc",
+    "orchestration",
+    "tdd",
+    "qa",
+    "watchdogs",
+    "sharding"
+  ]
+}

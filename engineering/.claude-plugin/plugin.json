@@ -1,0 +1,14 @@
+{
+  "name": "engineering-skills",
+  "displayName": "Engineering & SDD Skills",
+  "version": "1.0.0",
+  "description": "Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release evidence gating, atomic Conventional Commits, and micro-lens codebase onboarding.",
+  "category": "development",
+  "keywords": [
+    "sdd",
+    "tdd",
+    "code-review",
+    "conventional-commits",
+    "architecture"
+  ]
+}

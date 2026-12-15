@@ -1,0 +1,14 @@
+{
+  "name": "agent-architecture-skills",
+  "displayName": "Agent Architecture Skills",
+  "version": "1.0.0",
+  "description": "Architectural boundaries for multi-agent systems (Tools vs. Skills vs. Sub-Agents) and persistent cognitive memory/ledger engines.",
+  "category": "ai-agents",
+  "keywords": [
+    "agents",
+    "adk",
+    "mcp",
+    "memory",
+    "architecture"
+  ]
+}

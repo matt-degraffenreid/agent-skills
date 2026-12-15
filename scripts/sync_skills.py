@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+# Copyright 2026 agent-skills contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Installs or symlinks skills for Claude Code, Gemini CLI, Codex, and Cursor.
+
+Defaults to dry-run preview; pass `--apply` to write or symlink targets.
+
+Typical usage example:
+
+    python3 -B scripts/sync_skills.py --target agents
+    python3 -B scripts/sync_skills.py --target claude --domain engineering \
+        --apply
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+import dataclasses
+import json
+import os
+import pathlib
+import shutil
+import sys
+
+DOMAINS: tuple[str, ...] = (
+    'engineering',
+    'agent-architecture',
+    'autonomous-sdlc',
+    'product-and-craft',
+)
+
+TARGET_DIRS: dict[str, pathlib.Path] = {
+    'agents': pathlib.Path('~/.agents/skills'),
+    'claude': pathlib.Path('~/.claude/skills'),
+    'gemini': pathlib.Path('~/.gemini/skills'),
+    'codex': pathlib.Path('~/.codex/skills'),
+    'cursor': pathlib.Path('~/.cursor/skills'),
+}
+
+_IGNORE = shutil.ignore_patterns('__pycache__', '*.pyc', '.pytest_cache')
+
+
+@dataclasses.dataclass(frozen=True)
+class SyncAction:
+    """One planned or applied skill installation action."""
+
+    skill: str
+    domain: str
+    source: str
+    destination: str
+    status: str
+
+    def to_dict(self) -> dict[str, str]:
+        """Serializes action metadata for JSON output."""
+        return {
+            'skill': self.skill,
+            'domain': self.domain,
+            'source': self.source,
+            'destination': self.destination,
+            'status': self.status,
+        }
+
+
+def _collect_skills(
+    root: pathlib.Path,
+    domains: Sequence[str],
+) -> list[tuple[str, pathlib.Path]]:
+    """Collects (domain, skill_dir) pairs for the requested domains."""
+    selected: list[tuple[str, pathlib.Path]] = []
+    for domain in domains:
+        skills_root = root / domain / 'skills'
+        if not skills_root.is_dir():
+            continue
+        for entry in sorted(skills_root.iterdir()):
+            if entry.is_dir() and (entry / 'SKILL.md').is_file():
+                selected.append((domain, entry))
+    return selected
+
+
+def _remove_existing(path: pathlib.Path) -> None:
+    """Removes an existing symlink, directory, or file before overwriting."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _sync_one_skill(
+    domain: str,
+    src: pathlib.Path,
+    dst: pathlib.Path,
+    mode: str,
+    apply: bool,
+    force: bool,
+) -> SyncAction:
+    """Plans or executes sync for a single skill directory."""
+    exists = dst.exists() or dst.is_symlink()
+    if exists and not force:
+        status = 'skipped_exists'
+    elif not apply:
+        status = f'would_{mode}'
+    else:
+        if exists:
+            _remove_existing(dst)
+        if mode == 'symlink':
+            os.symlink(src, dst)
+            status = 'symlinked'
+        else:
+            shutil.copytree(src, dst, ignore=_IGNORE)
+            status = 'copied'
+    return SyncAction(
+        skill=src.name,
+        domain=domain,
+        source=str(src),
+        destination=str(dst),
+        status=status,
+    )
+
+
+def sync_skills(
+    root: pathlib.Path,
+    dest_root: pathlib.Path,
+    domains: Sequence[str],
+    mode: str,
+    apply: bool,
+    force: bool,
+) -> list[SyncAction]:
+    """Plans or applies skill sync operations into dest_root."""
+    if apply:
+        dest_root.mkdir(parents=True, exist_ok=True)
+    return [
+        _sync_one_skill(
+            domain=domain,
+            src=src,
+            dst=dest_root / src.name,
+            mode=mode,
+            apply=apply,
+            force=force,
+        )
+        for domain, src in _collect_skills(root, domains)
+    ]
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parses CLI arguments for sync_skills."""
+    parser = argparse.ArgumentParser(
+        description=(
+            'Sync skills to Claude, Gemini, Codex, Cursor, or custom dirs.'
+        )
+    )
+    parser.add_argument(
+        '--target',
+        choices=tuple(sorted(TARGET_DIRS.keys())),
+        default='agents',
+        help='Agent preset directory (default: agents -> ~/.agents/skills).',
+    )
+    parser.add_argument('--dest', help='Explicit destination directory.')
+    parser.add_argument(
+        '--domain',
+        action='append',
+        choices=(*DOMAINS, 'all'),
+        help='Domain bundle to sync (repeatable; defaults to all).',
+    )
+    parser.add_argument(
+        '--mode',
+        choices=('copy', 'symlink'),
+        default='copy',
+        help='Install mode when --apply is set (default: copy).',
+    )
+    parser.add_argument(
+        '--apply',
+        action='store_true',
+        help='Apply filesystem changes (default is dry-run preview).',
+    )
+    parser.add_argument(
+        '--force',
+        action='store_true',
+        help='Overwrite existing skills at the destination.',
+    )
+    parser.add_argument('--json', action='store_true', dest='as_json')
+    return parser.parse_args(argv)
+
+
+def _render_output(
+    actions: Sequence[SyncAction],
+    dest_root: pathlib.Path,
+    args: argparse.Namespace,
+) -> None:
+    """Prints human-readable or JSON sync results to stdout."""
+    if args.as_json:
+        payload = {
+            'applied': args.apply,
+            'mode': args.mode,
+            'destination': str(dest_root),
+            'count': len(actions),
+            'actions': [act.to_dict() for act in actions],
+        }
+        sys.stdout.write(json.dumps(payload, indent=2) + '\n')
+        return
+    verb = 'APPLIED' if args.apply else 'DRY-RUN'
+    sys.stdout.write(f'[{verb}] destination={dest_root} mode={args.mode}\n')
+    for act in actions:
+        sys.stdout.write(
+            f'  - {act.status:14s} {act.domain}/{act.skill} -> '
+            f'{act.destination}\n'
+        )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for syncing skills across coding agents."""
+    args = _parse_args(argv)
+    root = pathlib.Path(__file__).resolve().parents[1]
+    dest_root = (
+        pathlib.Path(args.dest).expanduser().resolve()
+        if args.dest
+        else TARGET_DIRS[args.target].expanduser().resolve()
+    )
+    req_domains = args.domain or ['all']
+    domains = (
+        DOMAINS if 'all' in req_domains else tuple(dict.fromkeys(req_domains))
+    )
+    actions = sync_skills(
+        root=root,
+        dest_root=dest_root,
+        domains=domains,
+        mode=args.mode,
+        apply=args.apply,
+        force=args.force,
+    )
+    _render_output(actions, dest_root, args)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
