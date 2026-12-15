@@ -1,0 +1,17 @@
+name: Validate Agent Skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate manifests, links, zero-leak hygiene, and scripts
+        run: python3 -B scripts/validate_skills.py --strict --run-scripts
