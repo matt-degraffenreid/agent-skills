@@ -441,9 +441,12 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
     """Returns embedded script verification commands."""
     py = sys.executable
     eng = root / 'engineering' / 'skills'
+    pc = root / 'product-and-craft' / 'skills'
     acc = eng / 'atomic-conventional-commits/scripts/check_atomic_commit.py'
     sdd = eng / 'spec-driven-design/scripts/check_sdd_spec.py'
     kof = eng / 'sdd-execution-kickoff/scripts/sdd_kickoff_tool.py'
+    doc_dir = pc / 'developer-docs-style'
+    doc = doc_dir / 'scripts/check_doc_style.py'
     sync = root / 'scripts/sync_skills.py'
     return (
         (
@@ -457,11 +460,17 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
                 str(acc),
                 str(sdd),
                 str(kof),
+                str(doc),
             ],
         ),
         ('check_atomic_commit --help', [py, '-B', str(acc), '--help']),
         ('check_sdd_spec --help', [py, '-B', str(sdd), '--help']),
         ('sdd_kickoff_tool --help', [py, '-B', str(kof), '--help']),
+        ('check_doc_style --help', [py, '-B', str(doc), '--help']),
+        (
+            'check_doc_style self-dogfood',
+            [py, '-B', str(doc), str(doc_dir), '--public-repo', '--strict'],
+        ),
         (
             'sync_skills dry-run',
             [py, '-B', str(sync), '--target', 'agents', '--json'],
