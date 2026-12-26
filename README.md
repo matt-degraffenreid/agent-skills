@@ -13,8 +13,8 @@ Production-tested, portable skills, deterministic validation scripts, and multi-
 | [`engineering/`](./engineering/README.md) | 9 | Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release gating, atomic Conventional Commits, and onboarding | `engineering-skills@agent-skills` |
 | [`agent-architecture/`](./agent-architecture/README.md) | 2 | Tools vs. Skills vs. Sub-Agents design boundaries and persistent cognitive memory/ledger patterns | `agent-architecture-skills@agent-skills` |
 | [`autonomous-sdlc/`](./autonomous-sdlc/README.md) | 10 | Multi-stage autonomous SDLC assembly line: PM intake/PRD synthesis, codebase recon, system architecture, DAG slicing, Dev/QA stations, orchestrator invariants, spin watchdogs, UX/docs parity, postmortems | `autonomous-sdlc-skills@agent-skills` |
-| [`product-and-craft/`](./product-and-craft/README.md) | 2 | Laws of UX / Material 3 accessibility and build-vs-buy technical evaluation | `product-and-craft-skills@agent-skills` |
-| **Total** | **23** | **4 domain plugins + 3 deterministic Python CLI gates** | — |
+| [`product-and-craft/`](./product-and-craft/README.md) | 3 | Laws of UX / Material 3 accessibility, build-vs-buy technical evaluation, and developer documentation style and technical writing | `product-and-craft-skills@agent-skills` |
+| **Total** | **24** | **4 domain plugins + 4 deterministic Python CLI gates** | — |
 
 ---
 
@@ -60,7 +60,7 @@ python3 -B scripts/sync_skills.py --target cursor --apply
 - **Software Engineers:** Start with [`spec-driven-design`](./engineering/skills/spec-driven-design/SKILL.md) -> [`sdd-execution-kickoff`](./engineering/skills/sdd-execution-kickoff/SKILL.md) -> [`adversarial-spec-to-tdd`](./engineering/skills/adversarial-spec-to-tdd/SKILL.md) -> [`atomic-conventional-commits`](./engineering/skills/atomic-conventional-commits/SKILL.md).
 - **Tech Leads & Reviewers:** Pair [`adversarial-diff-review`](./engineering/skills/adversarial-diff-review/SKILL.md), [`adversarial-artifact-review`](./engineering/skills/adversarial-artifact-review/SKILL.md), [`release-evidence-gate`](./engineering/skills/release-evidence-gate/SKILL.md), and [`micro-lens-codebase-onboarding`](./engineering/skills/micro-lens-codebase-onboarding/SKILL.md).
 - **AI Agent Builders:** Use [`agent-authoring`](./agent-architecture/skills/agent-authoring/SKILL.md), [`mosan-core`](./agent-architecture/skills/mosan-core/SKILL.md), and the full [`autonomous-sdlc/`](./autonomous-sdlc/README.md) station suite.
-- **Product & UX:** Use [`uxr-laws-of-ux`](./product-and-craft/skills/uxr-laws-of-ux/SKILL.md) and [`competitive-and-tool-evaluation`](./product-and-craft/skills/competitive-and-tool-evaluation/SKILL.md).
+- **Product, UX & Docs:** Use [`uxr-laws-of-ux`](./product-and-craft/skills/uxr-laws-of-ux/SKILL.md), [`competitive-and-tool-evaluation`](./product-and-craft/skills/competitive-and-tool-evaluation/SKILL.md), and [`developer-docs-style`](./product-and-craft/skills/developer-docs-style/SKILL.md).
 
 ---
 
@@ -102,12 +102,13 @@ python3 -B scripts/sync_skills.py --target cursor --apply
 | [`ux-and-docs`](./autonomous-sdlc/skills/ux-and-docs/SKILL.md) | Angular Material 3, a11y contrast, safe DOM/iframe bridges & 2-page runbooks | `uxr-laws-of-ux.md` |
 | [`factory-postmortem-audit`](./autonomous-sdlc/skills/factory-postmortem-audit/SKILL.md) | Pipeline postmortem telemetry audit, bounce attribution & layer routing | — |
 
-### `product-and-craft/` (2 skills)
+### `product-and-craft/` (3 skills)
 
-| Skill | Purpose |
-|---|---|
-| [`uxr-laws-of-ux`](./product-and-craft/skills/uxr-laws-of-ux/SKILL.md) | All 20 Laws of UX, 8 Interface Implementation Requirements, Material 3 & a11y audit |
-| [`competitive-and-tool-evaluation`](./product-and-craft/skills/competitive-and-tool-evaluation/SKILL.md) | Build-vs-buy evaluation rubric (Core Thesis, Concrete Delta, ~75–80% Reuse Gravity) |
+| Skill | Purpose | Bundled Tooling |
+|---|---|---|
+| [`uxr-laws-of-ux`](./product-and-craft/skills/uxr-laws-of-ux/SKILL.md) | All 20 Laws of UX, 8 Interface Implementation Requirements, Material 3 & a11y audit | — |
+| [`competitive-and-tool-evaluation`](./product-and-craft/skills/competitive-and-tool-evaluation/SKILL.md) | Build-vs-buy evaluation rubric (Core Thesis, Concrete Delta, ~75–80% Reuse Gravity) | — |
+| [`developer-docs-style`](./product-and-craft/skills/developer-docs-style/SKILL.md) | Developer technical writing craft, inclusive/global word list, code/CLI/API style, and `--diff-only` gate | [`check_doc_style.py`](./product-and-craft/skills/developer-docs-style/scripts/check_doc_style.py) |
 
 ---
 
