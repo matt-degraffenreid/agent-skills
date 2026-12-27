@@ -9,13 +9,13 @@
   "plugins": [
     {
       "name": "engineering-skills",
-      "description": "9 core engineering skills: Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release gating, atomic Conventional Commits, and codebase onboarding.",
+      "description": "27 core engineering skills: Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release gating, atomic Conventional Commits, codebase onboarding, contract-driven verification, deterministic simulation testing, evolutionary API migration, tests-as-data verification shapes, legacy characterization and seam discovery, data contracts for agent-ready data, feature toggle lifecycles, domain-oriented observability, event-driven and CQRS boundaries, distributed coordination patterns, resilient integration patterns, evolutionary database design, bounded-context domain modeling, automated codemods and safe refactoring, ADRs and evolutionary fitness, continuous delivery and reproducible pipelines, modular frontend architecture, and mechanical sympathy and performance invariants.",
       "source": "./engineering",
       "category": "development"
     },
     {
       "name": "agent-architecture-skills",
-      "description": "2 agent design skills: Tool vs. Skill vs. Sub-Agent boundary architecture and persistent cognitive memory/ledger patterns.",
+      "description": "7 agent design skills: Tool vs. Skill vs. Sub-Agent boundary architecture, persistent cognitive memory/ledger patterns, coding agent harness engineering, durable WAL/replay agent execution, agentic security boundaries, LLM DSL/structured boundaries, and orchestrator working-memory budgets.",
       "source": "./agent-architecture",
       "category": "ai-agents"
     },
