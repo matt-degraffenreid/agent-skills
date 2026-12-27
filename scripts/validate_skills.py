@@ -31,6 +31,9 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
+
+sys.dont_write_bytecode = True
 
 DOMAINS: tuple[str, ...] = (
     'engineering',
@@ -195,6 +198,11 @@ def _iter_markdown_links(text: str) -> list[str]:
     return targets
 
 
+def _reject_json_constant(token: str) -> object:
+    """Rejects non-RFC-8259 JSON constants such as NaN and Infinity."""
+    raise ValueError(f'Non-standard JSON constant: {token}')
+
+
 def _load_json(
     path: pathlib.Path,
     rel_path: str,
@@ -209,8 +217,9 @@ def _load_json(
         )
         return None
     try:
-        parsed = json.loads(path.read_text(encoding='utf-8'))
-    except json.JSONDecodeError as err:
+        raw = path.read_text(encoding='utf-8')
+        parsed = json.loads(raw, parse_constant=_reject_json_constant)
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as err:
         issues.append(
             ValidationIssue(
                 'ERROR', code_invalid, rel_path, f'Invalid JSON: {err}'
@@ -237,7 +246,18 @@ def _validate_plugin_manifest(
 ) -> None:
     """Validates one domain plugin.json manifest."""
     rel = f'{src}/.claude-plugin/plugin.json'
-    pdata = _load_json(root / rel, rel, 'PLG01', 'PLG02', issues)
+    manifest_path = root / rel
+    if not manifest_path.resolve().is_relative_to(root.resolve()):
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'PLG02',
+                rel,
+                'Plugin manifest path escapes repository root.',
+            )
+        )
+        return
+    pdata = _load_json(manifest_path, rel, 'PLG01', 'PLG02', issues)
     if pdata is None:
         return
     if 'skills' in pdata:
@@ -288,7 +308,7 @@ def _validate_manifests(
         return registered
     for entry in plugins:
         if isinstance(entry, dict):
-            src = str(entry.get('source', '')).lstrip('./')
+            src = str(entry.get('source', '')).removeprefix('./')
             registered.add(src)
             _validate_plugin_manifest(root, src, issues)
     return registered
@@ -309,7 +329,18 @@ def _validate_one_skill(
             )
         )
         return
-    fm, _ = _parse_frontmatter(skill_md)
+    try:
+        fm, _ = _parse_frontmatter(skill_md)
+    except OSError as err:
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'FS01',
+                f'{rel_skill}/SKILL.md',
+                f'Dangling symlink or unreadable file: {err}',
+            )
+        )
+        return
     if fm.get('name') != skill_dir.name:
         issues.append(
             ValidationIssue(
@@ -331,6 +362,66 @@ def _validate_one_skill(
     _check_skill_links(root, skill_dir, issues)
 
 
+def _check_markdown_links(
+    root: pathlib.Path,
+    md_file: pathlib.Path,
+    issues: list[ValidationIssue],
+    boundary: pathlib.Path | None = None,
+) -> None:
+    """Checks relative markdown links stay in bounds and exist."""
+    rel_md = md_file.relative_to(root).as_posix()
+    try:
+        body = md_file.read_text(encoding='utf-8', errors='replace')
+    except OSError as err:
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'FS01',
+                rel_md,
+                f'Dangling symlink or unreadable file: {err}',
+            )
+        )
+        return
+    resolved_root = root.resolve()
+    resolved_boundary = (boundary or root).resolve()
+    for target in _iter_markdown_links(body):
+        if target.startswith(('http://', 'https://', 'mailto:', '#')):
+            continue
+        clean = target.split('#', 1)[0]
+        if not clean:
+            continue
+        resolved = (md_file.parent / clean).resolve()
+        if not resolved.is_relative_to(resolved_root):
+            issues.append(
+                ValidationIssue(
+                    'ERROR',
+                    'LNK01',
+                    rel_md,
+                    f'Relative link escapes repository root: {target}',
+                )
+            )
+            continue
+        if not resolved.is_relative_to(resolved_boundary):
+            issues.append(
+                ValidationIssue(
+                    'ERROR',
+                    'LNK01',
+                    rel_md,
+                    f'Relative link escapes skill directory: {target}',
+                )
+            )
+            continue
+        if not resolved.exists():
+            issues.append(
+                ValidationIssue(
+                    'ERROR',
+                    'LNK01',
+                    rel_md,
+                    f'Broken relative link: {target}',
+                )
+            )
+
+
 def _check_skill_links(
     root: pathlib.Path,
     skill_dir: pathlib.Path,
@@ -338,21 +429,28 @@ def _check_skill_links(
 ) -> None:
     """Checks relative markdown links inside a skill directory."""
     for md_file in sorted(skill_dir.rglob('*.md')):
-        rel_md = md_file.relative_to(root).as_posix()
-        body = md_file.read_text(encoding='utf-8', errors='replace')
-        for target in _iter_markdown_links(body):
-            if target.startswith(('http://', 'https://', 'mailto:', '#')):
-                continue
-            clean = target.split('#', 1)[0]
-            if clean and not (md_file.parent / clean).resolve().exists():
-                issues.append(
-                    ValidationIssue(
-                        'ERROR',
-                        'LNK01',
-                        rel_md,
-                        f'Broken relative link: {target}',
-                    )
-                )
+        if md_file.is_symlink() and not md_file.exists():
+            continue
+        _check_markdown_links(root, md_file, issues, boundary=skill_dir)
+
+
+def _validate_repo_doc_links(
+    root: pathlib.Path,
+    issues: list[ValidationIssue],
+) -> None:
+    """Checks relative links in root, docs/, and domain README files."""
+    candidates: list[pathlib.Path] = [
+        root / 'README.md',
+        root / 'CONTRIBUTING.md',
+    ]
+    docs_dir = root / 'docs'
+    if docs_dir.is_dir():
+        candidates.extend(sorted(docs_dir.rglob('*.md')))
+    for domain in DOMAINS:
+        candidates.append(root / domain / 'README.md')
+    for md_file in candidates:
+        if md_file.is_file():
+            _check_markdown_links(root, md_file, issues)
 
 
 def _validate_skills(
@@ -395,7 +493,18 @@ def _scan_file_lines(
     issues: list[ValidationIssue],
 ) -> None:
     """Scans one file for internal leaks and banned licensing phrasing."""
-    text = fp.read_text(encoding='utf-8', errors='ignore')
+    try:
+        text = fp.read_text(encoding='utf-8', errors='ignore')
+    except OSError as err:
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'FS01',
+                rel,
+                f'Dangling symlink or unreadable file: {err}',
+            )
+        )
+        return
     for lineno, line in enumerate(text.splitlines(), 1):
         for rname, rx in leak_rules:
             if rx.search(line):
@@ -419,20 +528,80 @@ def _scan_file_lines(
                 )
 
 
+def _should_skip_root_teamwork(root: pathlib.Path) -> bool:
+    """Returns True only when root/.agents/teamwork is real and untracked."""
+    agents_dir = root / '.agents'
+    teamwork_dir = agents_dir / 'teamwork'
+    if (
+        agents_dir.is_symlink()
+        or teamwork_dir.is_symlink()
+        or not teamwork_dir.is_dir()
+        or not (root / '.git').exists()
+    ):
+        return False
+    try:
+        proc = subprocess.run(
+            ['git', '-C', str(root), 'ls-files', '--', '.agents/teamwork'],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and not proc.stdout.strip()
+
+
 def _scan_leaks(root: pathlib.Path, issues: list[ValidationIssue]) -> int:
     """Scans repository text files for internal leaks, secrets, and terms."""
     leak_rules = _build_leak_rules()
     term_rules = _build_term_rules()
+    skip_root_teamwork = _should_skip_root_teamwork(root)
+    root_resolved = root.resolve()
+    root_agents = root / '.agents'
     scanned = 0
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         base = pathlib.Path(dirpath)
+        kept_dirs: list[str] = []
+        for d in sorted(dirnames):
+            if d in SKIP_DIRS:
+                continue
+            if skip_root_teamwork and base == root_agents and d == 'teamwork':
+                continue
+            dp = base / d
+            if dp.is_symlink():
+                if not dp.exists() or not dp.resolve().is_relative_to(
+                    root_resolved
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            'ERROR',
+                            'FS01',
+                            dp.relative_to(root).as_posix(),
+                            'Symlink directory escapes repository root.',
+                        )
+                    )
+                continue
+            kept_dirs.append(d)
+        dirnames[:] = kept_dirs
         for fname in sorted(filenames):
             fp = base / fname
+            if fp == root / '.git':
+                continue
+            rel = fp.relative_to(root).as_posix()
+            if fp.is_symlink() and not fp.exists():
+                issues.append(
+                    ValidationIssue(
+                        'ERROR',
+                        'FS01',
+                        rel,
+                        'Dangling symlink or unreadable file.',
+                    )
+                )
+                continue
             if fp.suffix.lower() in BINARY_SUFFIXES:
                 continue
             scanned += 1
-            rel = fp.relative_to(root).as_posix()
             _scan_file_lines(fp, rel, leak_rules, term_rules, issues)
     return scanned
 
@@ -441,13 +610,108 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
     """Returns embedded script verification commands."""
     py = sys.executable
     eng = root / 'engineering' / 'skills'
+    arch = root / 'agent-architecture' / 'skills'
     pc = root / 'product-and-craft' / 'skills'
     acc = eng / 'atomic-conventional-commits/scripts/check_atomic_commit.py'
     sdd = eng / 'spec-driven-design/scripts/check_sdd_spec.py'
     kof = eng / 'sdd-execution-kickoff/scripts/sdd_kickoff_tool.py'
     doc_dir = pc / 'developer-docs-style'
     doc = doc_dir / 'scripts/check_doc_style.py'
+    cdc = eng / 'contract-driven-verification/scripts/check_contracts.py'
+    dst = (
+        eng
+        / 'deterministic-simulation-testing/scripts/check_test_determinism.py'
+    )
+    evo = (
+        eng / 'evolutionary-api-migration/scripts/check_migration_boundary.py'
+    )
+    tad = (
+        eng
+        / 'tests-as-data-and-verification-shapes/scripts/'
+        'audit_test_architecture.py'
+    )
+    leg = (
+        eng
+        / 'legacy-characterization-and-seam-discovery/scripts/'
+        'check_legacy_seams.py'
+    )
+    dat = (
+        eng
+        / 'data-contracts-and-agent-ready-data/scripts/check_data_product.py'
+    )
+    ftg = (
+        eng / 'feature-toggle-lifecycle/scripts/check_feature_toggles.py'
+    )
+    obs = (
+        eng
+        / 'domain-oriented-observability/scripts/'
+        'check_domain_observability.py'
+    )
+    evt = (
+        eng
+        / 'event-driven-and-cqrs-boundaries/scripts/'
+        'check_event_architecture.py'
+    )
+    dcp = (
+        eng
+        / 'distributed-coordination-patterns/scripts/'
+        'check_distributed_coordination.py'
+    )
+    res = (
+        eng
+        / 'resilient-integration-patterns/scripts/'
+        'check_resilience_boundaries.py'
+    )
+    dbm = (
+        eng / 'evolutionary-database-design/scripts/check_db_migrations.py'
+    )
+    ddd = (
+        eng
+        / 'bounded-context-and-domain-modeling/scripts/'
+        'check_domain_boundaries.py'
+    )
+    ref = (
+        eng
+        / 'automated-codemods-and-safe-refactoring/scripts/'
+        'check_refactoring_safety.py'
+    )
+    adr = (
+        eng
+        / 'architecture-decision-records-and-fitness/scripts/'
+        'check_adr_fitness.py'
+    )
+    cdp = (
+        eng
+        / 'continuous-delivery-and-reproducible-pipelines/scripts/'
+        'check_delivery_pipeline.py'
+    )
+    fma = (
+        eng
+        / 'frontend-modular-architecture/scripts/'
+        'check_frontend_architecture.py'
+    )
+    prf = (
+        eng
+        / 'mechanical-sympathy-and-performance-invariants/scripts/'
+        'check_performance_invariants.py'
+    )
+    hrn = arch / 'coding-agent-harness-engineering/scripts/audit_harness.py'
+    dur = arch / 'durable-agent-execution/scripts/check_durable_workflow.py'
+    sec = (
+        arch
+        / 'agentic-security-boundaries/scripts/check_agent_security.py'
+    )
+    dsl = (
+        arch
+        / 'llm-dsl-and-structured-boundaries/scripts/check_llm_boundaries.py'
+    )
+    orc = (
+        arch
+        / 'orchestrator-working-memory-budget/scripts/'
+        'check_orchestration_budget.py'
+    )
     sync = root / 'scripts/sync_skills.py'
+    validator = root / 'scripts/validate_skills.py'
     return (
         (
             'py_compile scripts',
@@ -457,10 +721,34 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
                 '-m',
                 'py_compile',
                 str(sync),
+                str(validator),
                 str(acc),
                 str(sdd),
                 str(kof),
                 str(doc),
+                str(hrn),
+                str(dur),
+                str(cdc),
+                str(dst),
+                str(evo),
+                str(sec),
+                str(dsl),
+                str(orc),
+                str(tad),
+                str(leg),
+                str(dat),
+                str(ftg),
+                str(obs),
+                str(evt),
+                str(dcp),
+                str(res),
+                str(dbm),
+                str(ddd),
+                str(ref),
+                str(adr),
+                str(cdp),
+                str(fma),
+                str(prf),
             ],
         ),
         ('check_atomic_commit --help', [py, '-B', str(acc), '--help']),
@@ -471,9 +759,64 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
             'check_doc_style self-dogfood',
             [py, '-B', str(doc), str(doc_dir), '--public-repo', '--strict'],
         ),
+        ('audit_harness --help', [py, '-B', str(hrn), '--help']),
+        ('check_durable_workflow --help', [py, '-B', str(dur), '--help']),
+        ('check_contracts --help', [py, '-B', str(cdc), '--help']),
+        ('check_test_determinism --help', [py, '-B', str(dst), '--help']),
+        ('check_migration_boundary --help', [py, '-B', str(evo), '--help']),
+        ('check_agent_security --help', [py, '-B', str(sec), '--help']),
+        ('check_llm_boundaries --help', [py, '-B', str(dsl), '--help']),
+        (
+            'check_orchestration_budget --help',
+            [py, '-B', str(orc), '--help'],
+        ),
+        ('audit_test_architecture --help', [py, '-B', str(tad), '--help']),
+        ('check_legacy_seams --help', [py, '-B', str(leg), '--help']),
+        ('check_data_product --help', [py, '-B', str(dat), '--help']),
+        ('check_feature_toggles --help', [py, '-B', str(ftg), '--help']),
+        (
+            'check_domain_observability --help',
+            [py, '-B', str(obs), '--help'],
+        ),
+        ('check_event_architecture --help', [py, '-B', str(evt), '--help']),
+        (
+            'check_distributed_coordination --help',
+            [py, '-B', str(dcp), '--help'],
+        ),
+        (
+            'check_resilience_boundaries --help',
+            [py, '-B', str(res), '--help'],
+        ),
+        ('check_db_migrations --help', [py, '-B', str(dbm), '--help']),
+        ('check_domain_boundaries --help', [py, '-B', str(ddd), '--help']),
+        ('check_refactoring_safety --help', [py, '-B', str(ref), '--help']),
+        ('check_adr_fitness --help', [py, '-B', str(adr), '--help']),
+        ('check_delivery_pipeline --help', [py, '-B', str(cdp), '--help']),
+        (
+            'check_frontend_architecture --help',
+            [py, '-B', str(fma), '--help'],
+        ),
+        (
+            'check_performance_invariants --help',
+            [py, '-B', str(prf), '--help'],
+        ),
         (
             'sync_skills dry-run',
             [py, '-B', str(sync), '--target', 'agents', '--json'],
+        ),
+        (
+            'unit and mutation tests',
+            [
+                py,
+                '-B',
+                '-m',
+                'unittest',
+                'discover',
+                '-s',
+                'tests',
+                '-p',
+                'test_*.py',
+            ],
         ),
     )
 
@@ -482,26 +825,45 @@ def _run_embedded_scripts(
     root: pathlib.Path,
     issues: list[ValidationIssue],
 ) -> None:
-    """Runs script self-tests and CLI smoke probes."""
-    for label, cmd in _embedded_checks(root):
-        proc = subprocess.run(
-            cmd,
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout).strip()[:200]
-            issues.append(
-                ValidationIssue(
-                    'ERROR',
-                    'SCR01',
-                    label,
-                    f'Exited {proc.returncode}: {detail}',
+    """Runs script self-tests and CLI smoke probes without repo bytecode."""
+    with tempfile.TemporaryDirectory(prefix='validate_pycache_') as tmpdir:
+        py_compile_env = os.environ.copy()
+        py_compile_env['PYTHONPYCACHEPREFIX'] = tmpdir
+        run_env = os.environ.copy()
+        run_env.pop('PYTHONPYCACHEPREFIX', None)
+        run_env['PYTHONDONTWRITEBYTECODE'] = '1'
+        for label, cmd in _embedded_checks(root):
+            env = py_compile_env if label == 'py_compile scripts' else run_env
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    cwd=str(root),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                    check=False,
                 )
-            )
+            except subprocess.TimeoutExpired as err:
+                issues.append(
+                    ValidationIssue(
+                        'ERROR',
+                        'SCR01',
+                        label,
+                        f'Timed out after {err.timeout}s.',
+                    )
+                )
+                continue
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout).strip()[:200]
+                issues.append(
+                    ValidationIssue(
+                        'ERROR',
+                        'SCR01',
+                        label,
+                        f'Exited {proc.returncode}: {detail}',
+                    )
+                )
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -570,6 +932,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     registered = _validate_manifests(root, issues)
     skill_count = _validate_skills(root, registered, issues)
+    _validate_repo_doc_links(root, issues)
     scanned_files = _scan_leaks(root, issues)
     if args.run_scripts:
         _run_embedded_scripts(root, issues)
