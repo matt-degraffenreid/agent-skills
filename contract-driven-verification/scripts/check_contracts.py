@@ -12,7 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Deterministic contract parity and anti-green-fake test verifier (CDC01-CDC06).
+"""Verifies contract parity and audits Python test suites (CDC01-CDC06).
+
+Validates test doubles and consumer contracts against provider JSON schemas,
+and inspects Python test suites for intolerant readers, unowned I/O mocks,
+interaction-only tests, and unbound external test doubles.
 
 Typical usage example:
 
@@ -222,7 +226,21 @@ _TOKEN_SPLIT_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|[0-9]+")
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic verification finding."""
+    """Represents one contract parity or test-audit violation.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `CDC01` through `CDC06`.
+        wall: The verification category label for the finding.
+        path: The portable relative POSIX path of the audited file.
+        message: A human-readable description of the violation.
+        instruction: A concrete remediation step for resolving the violation.
+        start_line: Optional. The 1-based starting line number of the
+            violation, or `None` when not tied to a source span. Defaults to
+            `None`.
+        end_line: Optional. The 1-based ending line number of the violation,
+            or `None` when not tied to a source span. Defaults to `None`.
+    """
 
     severity: str
     code: str
@@ -234,7 +252,12 @@ class Finding:
     end_line: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the shared CLI report schema."""
+        """Converts the finding to the shared CLI JSON report mapping.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -246,9 +269,22 @@ class Finding:
 
 
 class FatalToolError(Exception):
-    """Fail-closed exit-2 error carrying structured remediation metadata."""
+    """Signals an unrecoverable CLI or input error that terminates with exit code 2.
+
+    Attributes:
+        code: A machine-readable error code describing the failure.
+        message: A human-readable explanation of the error.
+        instruction: A remediation action for correcting the input or command.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal tool error with structured remediation metadata.
+
+        Args:
+            code: A machine-readable error identifier.
+            message: A human-readable description of the failure.
+            instruction: A remediation instruction for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -1031,7 +1067,31 @@ def run_verify_parity(
     doubles_path: Path | None,
     strict: bool,
 ) -> tuple[list[str], list[Finding]]:
-    """Executes verify-parity checks (CDC01, CDC02, CDC03)."""
+    """Validates consumer contracts and test doubles against a provider schema.
+
+    Evaluates rules CDC01 (test-double schema parity), CDC02 (provider
+    compatibility with consumer obligations), and CDC03 (tolerant reader
+    safety).
+
+    Args:
+        provider_path: The path to the provider JSON schema file.
+        consumers_path: A path to a consumer contract JSON file or directory,
+            or `None` to skip consumer checks.
+        doubles_path: A path to a test-double JSON file or directory, or
+            `None` to skip test-double checks.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            preserves original finding severities.
+
+    Returns:
+        A tuple of `(checked_files, findings)` where `checked_files` is a
+        sorted list of audited relative file paths and `findings` is a list of
+        `Finding` objects.
+
+    Raises:
+        FatalToolError: If neither `consumers_path` nor `doubles_path` is
+            provided, or if any input path is missing, unreadable, invalid
+            JSON, or has an invalid schema structure.
+    """
     if consumers_path is None and doubles_path is None:
         raise FatalToolError(
             "MISSING_VERIFICATION_TARGET",
@@ -2333,7 +2393,33 @@ def run_audit_tests(
     changed_files_csv: str | None,
     strict: bool,
 ) -> tuple[list[str], list[Finding]]:
-    """Executes AST anti-green-fake test audit (CDC03, CDC04, CDC05, CDC06)."""
+    """Audits Python test files for contract and test-double defects.
+
+    Evaluates AST rules CDC03 (intolerant readers), CDC04 (unowned I/O mocks),
+    CDC05 (interaction-only tests), and CDC06 (unbound external doubles).
+
+    Args:
+        target: The path to a Python test file or directory to audit.
+        diff_only: If true, limits findings to files and lines modified
+            relative to `base_ref` plus untracked files. If false, audits all
+            discovered Python files unless `changed_files_csv` is provided.
+        base_ref: The git revision used as the diff baseline when `diff_only`
+            is true.
+        changed_files_csv: A comma-separated list of changed file paths to
+            audit without invoking git, or `None` to use `diff_only` or full
+            discovery.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            preserves original finding severities.
+
+    Returns:
+        A tuple of `(checked_files, findings)` where `checked_files` is a list
+        of audited relative file paths and `findings` is a list of `Finding`
+        objects.
+
+    Raises:
+        FatalToolError: If `target` or explicit changed files are invalid, git
+            diff resolution fails, or a Python file cannot be read or parsed.
+    """
     py_files, base_dir = _discover_python_files(target)
 
     changed_map: dict[Path, set[int] | None] | None = None
@@ -2529,7 +2615,19 @@ def _render_report(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for contract parity and anti-green-fake verification."""
+    """Runs the contract verification CLI and prints the audit report.
+
+    Args:
+        argv: Optional. The sequence of CLI argument strings to parse.
+            Defaults to `None`, which reads from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` if all checks pass, `1` if any error-level
+        finding is reported, or `2` if a fatal CLI or input error occurs.
+
+    Raises:
+        SystemExit: If argument parsing fails or `--help` is requested.
+    """
     parser = _build_parser()
     args = parser.parse_args(argv)
     as_json = bool(getattr(args, "as_json", False))
