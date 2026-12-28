@@ -12,10 +12,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only ADR, tech-radar, fitness-function, and DIP gate (ADR01-ADR06).
+"""Audits ADRs, tech-radar policies, fitness checks, and DIP boundaries (ADR01-ADR06).
 
 Enforces evolutionary architecture and ADR governance rules:
-  ADR01  Malformed/incomplete ADR filename, numbering, status, or core sections
+  ADR01  Malformed or incomplete ADR filename, numbering, status, or core sections
   ADR02  Broken, self-referencing, or one-way Supersedes / Superseded-by link
   ADR03  Immutable Accepted ADR deleted or Decision body modified in git diff
   ADR04  Retired technology (Default/Trial/Retire) reintroduced in deps/imports
@@ -173,9 +173,22 @@ URL_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://|^mailto:", re.IGNORECAS
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with structured remediation guidance."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -184,7 +197,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic ADR/fitness/DIP audit finding."""
+    """Represents a single deterministic ADR, fitness, or DIP audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `ADR01` through `ADR06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -196,7 +222,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -209,7 +240,27 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ParsedAdr:
-    """Parsed structure of a single Architecture Decision Record Markdown file."""
+    """Holds the parsed structure of a single ADR Markdown file.
+
+    Attributes:
+        status: The normalized ADR status value, or None if missing or invalid.
+        raw_status: The raw status text extracted from the document, or None if
+            absent.
+        status_line: The 1-based line number of the status declaration, or None
+            if absent.
+        sections: A mapping of normalized section headings to `(line_number,
+            body_text)` tuples.
+        superseded_by: A tuple of normalized four-digit ADR IDs referenced as
+            superseding this record.
+        superseded_by_invalid: A tuple of `(line_number, raw_reference)` pairs
+            for malformed `Superseded-by` links.
+        supersedes: A tuple of normalized four-digit ADR IDs superseded by this
+            record.
+        supersedes_invalid: A tuple of `(line_number, raw_reference)` pairs for
+            malformed `Supersedes` links.
+        fitness_claims: A tuple of `(line_number, claim_text)` pairs extracted
+            from fitness-check metadata or sections.
+    """
 
     status: str | None
     raw_status: str | None
@@ -224,7 +275,16 @@ class ParsedAdr:
 
 @dataclasses.dataclass(frozen=True)
 class AdrRecord:
-    """File-backed ADR record for cross-file link and sequence checks."""
+    """Associates a parsed ADR document with its file metadata.
+
+    Attributes:
+        path: The resolved filesystem path to the ADR Markdown file.
+        display_path: The portable relative POSIX path shown in reports.
+        filename: The base filename of the ADR Markdown file.
+        adr_id: The four-digit ADR sequence number parsed from the filename, or
+            None if the filename does not match the expected pattern.
+        parsed: The parsed ADR structure for the file.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -235,7 +295,18 @@ class AdrRecord:
 
 @dataclasses.dataclass(frozen=True)
 class TechRadar:
-    """Loaded tech_radar.json configuration."""
+    """Stores loaded `tech_radar.json` retirement rules.
+
+    Attributes:
+        path: The resolved filesystem path to the tech-radar file.
+        display_path: The portable relative POSIX path shown in reports.
+        retired_packages: A frozenset of PEP 503-normalized retired package
+            names.
+        retired_imports: A tuple of normalized dotted import segment tuples for
+            retired technologies.
+        retired_labels: A mapping from normalized package or import keys to
+            their human-readable technology names.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -246,7 +317,17 @@ class TechRadar:
 
 @dataclasses.dataclass(frozen=True)
 class DipRule:
-    """Single DIP boundary rule from adr_policy.json or defaults."""
+    """Defines a single Dependency Inversion Principle boundary rule.
+
+    Attributes:
+        high_level_paths: A tuple of path prefixes or globs identifying
+            high-level domain modules.
+        forbidden_concrete_imports: A tuple of concrete module prefixes
+            forbidden inside high-level modules.
+        allowed_ports: A tuple of abstract port or protocol module prefixes
+            permitted inside high-level modules.
+        exempt_paths: A tuple of path prefixes or globs exempt from this rule.
+    """
 
     high_level_paths: tuple[str, ...]
     forbidden_concrete_imports: tuple[str, ...]
@@ -256,7 +337,17 @@ class DipRule:
 
 @dataclasses.dataclass(frozen=True)
 class AdrPolicy:
-    """Loaded adr_policy.json configuration."""
+    """Stores loaded `adr_policy.json` or default DIP policy settings.
+
+    Attributes:
+        path: The resolved filesystem path to the policy file, or None when
+            using built-in defaults.
+        display_path: The portable relative POSIX path shown in reports, or
+            None when using built-in defaults.
+        dip_rules: A tuple of DIP boundary rules to enforce.
+        composition_roots: A tuple of path prefixes or globs identifying
+            composition-root modules exempt from DIP checks.
+    """
 
     path: pathlib.Path | None
     display_path: str | None
@@ -1143,7 +1234,14 @@ def _parse_name_status_z(
 
 @dataclasses.dataclass(frozen=True)
 class GitDiffBundle:
-    """Collected git diff spans and name-status records for --diff-only."""
+    """Holds collected git diff line spans and name-status records.
+
+    Attributes:
+        diff_map: A mapping from resolved file paths to sets of changed 1-based
+            line numbers, or None when the entire file is in scope.
+        base_commit_roots: A tuple of `(git_root, status_entries)` pairs where
+            each status entry is `(status_code, old_path, new_path)`.
+    """
 
     diff_map: dict[pathlib.Path, set[int] | None]
     base_commit_roots: tuple[tuple[pathlib.Path, tuple[tuple[str, str, str | None], ...]], ...]
@@ -3635,7 +3733,23 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all ADR01-ADR06 checks and returns (exit_code, report)."""
+    """Audits the target path against all ADR01-ADR06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested Python or JSON input exceeds the
+            parser recursion limit.
+    """
     _validate_base_ref_syntax(args.base_ref)
 
     target_raw = pathlib.Path(args.path)
@@ -3852,7 +3966,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_adr_fitness."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)
