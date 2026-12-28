@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only ADR, tech-radar, fitness-function, and DIP gate (ADR01-ADR06).
 
-Enforces Martin Fowler evolutionary architecture and ADR governance rules:
+Enforces evolutionary architecture and ADR governance rules:
   ADR01  Malformed/incomplete ADR filename, numbering, status, or core sections
   ADR02  Broken, self-referencing, or one-way Supersedes / Superseded-by link
   ADR03  Immutable Accepted ADR deleted or Decision body modified in git diff

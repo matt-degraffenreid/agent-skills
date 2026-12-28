@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only AST, SQL, and manifest gate for resilient integrations (RES01-RES06).
 
-Enforces distributed integration boundaries grounded in Martin Fowler's patterns:
+Enforces resilient distributed integration boundaries:
   RES01  Outbound remote/process call missing explicit finite timeout
   RES02  Silent failure swallowing on remote calls without log/raise/breaker
   RES03  Retry storm hazard (unbounded retry or missing backoff/jitter & breaker)

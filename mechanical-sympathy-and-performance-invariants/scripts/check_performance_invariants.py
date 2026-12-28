@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only AST and benchmark gate for mechanical sympathy & perf (PRF01-PRF06).
 
-Enforces Martin Fowler / Martin Thompson mechanical sympathy, LMAX, Threshold
+Enforces mechanical sympathy, LMAX single-writer, and Threshold
 Test, and distribution-aware benchmarking invariants:
   PRF01  N+1 remote, database, or file I/O inside loops or comprehensions
   PRF02  Unbounded in-memory queue missing positive maxsize/maxlen backpressure

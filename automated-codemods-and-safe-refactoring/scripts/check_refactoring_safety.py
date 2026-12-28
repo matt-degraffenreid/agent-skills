@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only AST, manifest, and codemod safety gate (REF01-REF06).
 
-Enforces Martin Fowler refactoring and automated codemod safety rules:
+Enforces safe refactoring and automated codemod rules:
   REF01  God Class exceeding line, method, or field cohesion thresholds
   REF02  Boolean Flag Argument branching control flow inside a function
   REF03  Data Clump (>=3 repeated parameter names across >=3 signatures)
