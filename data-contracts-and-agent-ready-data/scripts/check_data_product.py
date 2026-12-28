@@ -12,15 +12,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Deterministic data contract, schema evolution, and notebook gate (DAT01-DAT06).
+"""Validates data contracts, schema evolution, and notebooks against DAT01-DAT06.
 
 Enforces data product readiness for autonomous agents and analytics consumers:
-  - DAT01: Complete data contract manifest (owner, SemVer, output_ports, schema)
-  - DAT02: SLA bounds (freshness, completeness) and per-field sensitivity/PII
-  - DAT03: Backward-compatible schema evolution across contract versions
-  - DAT04: Production notebook anti-patterns, secrets, and execution order
-  - DAT05: Agent-ready semantic metadata (concrete types, descriptions, units)
-  - DAT06: Executable in-repo data-product fitness check references
+  - DAT01: Complete data contract manifest (owner, SemVer, output_ports, schema).
+  - DAT02: SLA bounds (freshness, completeness) and per-field sensitivity/PII.
+  - DAT03: Backward-compatible schema evolution across contract versions.
+  - DAT04: Production notebook anti-patterns, secrets, and execution order.
+  - DAT05: Agent-ready semantic metadata (concrete types, descriptions, units).
+  - DAT06: Executable in-repo data-product fitness check references.
 
 Typical usage example:
 
@@ -211,7 +211,18 @@ SECRET_PREFIX_REGEXES: tuple[tuple[str, re.Pattern[str]], ...] = _build_secret_r
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic data-product governance finding."""
+    """Represents a single deterministic data-product governance finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `DAT01` through `DAT06`.
+        wall: The governance category or invariant wall associated with the
+            finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+    """
 
     severity: str
     code: str
@@ -221,7 +232,12 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the shared CLI report schema."""
+        """Converts the finding to the six-key CLI report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -233,9 +249,22 @@ class Finding:
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error carrying structured remediation metadata."""
+    """Signals a fail-closed exit-2 operational, schema, or usage error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -2635,7 +2664,20 @@ def _run_checks(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_data_product."""
+    """Runs the data-product governance audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or schema error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
