@@ -16,7 +16,7 @@ description: >-
 
 Safe refactoring changes internal structure to make code easier to understand and cheaper to modify **without altering observable behavior** (*Refactoring Boundary*). Separate structural cleanup from feature edits (**Two Hats**), treat code smells as surface heuristics for deeper cohesion issues, automate large-scale API migrations with composable idempotent AST codemods, and verify every transformation deterministically.
 
-Read [references/codemods-and-refactoring-safety-guide.md](references/codemods-and-refactoring-safety-guide.md) for the nine grounded Martin Fowler architecture references, canonical `codemod_manifest.json` schema, and Before/After refactors. Run [scripts/check_refactoring_safety.py](scripts/check_refactoring_safety.py) to enforce rules `REF01`–`REF06` deterministically.
+Read [references/codemods-and-refactoring-safety-guide.md](references/codemods-and-refactoring-safety-guide.md) for the nine grounded architecture references, canonical `codemod_manifest.json` schema, and Before/After refactors. Run [scripts/check_refactoring_safety.py](scripts/check_refactoring_safety.py) to enforce rules `REF01`–`REF06` deterministically.
 
 ## 1. Cohesion, API Clarity & Validation Discipline (`REF01`–`REF05`)
 

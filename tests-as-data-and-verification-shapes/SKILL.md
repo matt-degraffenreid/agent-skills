@@ -17,7 +17,7 @@ description: >-
 
 Prevent test suites from degrading into self-serving **"Green Fakes"** in an autonomous multi-station agentic developer loop by shifting behavioral contracts into declarative test data, eradicating assertion-free or tautological tests, balancing verification shapes around fast feedback, and keeping UI/CLI/IO entrypoints thin via Humble Objects.
 
-Read [references/tests-as-data-and-shapes-guide.md](references/tests-as-data-and-shapes-guide.md) for `*.cases.json` and `test_shape.json` schemas, Before/After patterns, and primary Fowler sources. Enforce deterministic invariants with [scripts/audit_test_architecture.py](scripts/audit_test_architecture.py).
+Read [references/tests-as-data-and-shapes-guide.md](references/tests-as-data-and-shapes-guide.md) for `*.cases.json` and `test_shape.json` schemas, Before/After patterns, and primary verification sources. Enforce deterministic invariants with [scripts/audit_test_architecture.py](scripts/audit_test_architecture.py).
 
 ## 1. Core Architectural Principles
 

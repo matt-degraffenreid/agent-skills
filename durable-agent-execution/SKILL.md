@@ -14,7 +14,7 @@ description: >-
 
 Design long-horizon agents so process crashes, deployments, and network timeouts are routine recoverable events—never lost state or duplicate external mutations. Pair deterministic workflow replay with append-only Write-Ahead Logs (WAL) and explicit correctness safeguards.
 
-Read [references/wal-replay-and-idempotency.md](references/wal-replay-and-idempotency.md) for the canonical WAL JSONL contract, Before/After code patterns, and Martin Fowler architecture references. Run [scripts/check_durable_workflow.py](scripts/check_durable_workflow.py) to audit workflow code and verify WAL files deterministically.
+Read [references/wal-replay-and-idempotency.md](references/wal-replay-and-idempotency.md) for the canonical WAL JSONL contract, Before/After code patterns, and distributed-systems architecture references. Run [scripts/check_durable_workflow.py](scripts/check_durable_workflow.py) to audit workflow code and verify WAL files deterministically.
 
 ## 1. Core Triad: Steps + Append-Only WAL + Deterministic Replay
 

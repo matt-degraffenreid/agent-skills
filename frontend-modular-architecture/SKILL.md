@@ -17,7 +17,7 @@ description: >-
 
 Treat frontend code as layered software engineering rather than component soup. Keep views declarative and thin, isolate state orchestration in Headless Components, eliminate request waterfalls, centralize visual decisions as data in Design Tokens, segregate DOM access away from domain models, and isolate Micro Frontend boundaries.
 
-Read [references/frontend-modularity-tokens-and-mfe-guide.md](references/frontend-modularity-tokens-and-mfe-guide.md) for the eight grounded Martin Fowler architecture references, canonical `design-tokens.json` and `mfe_boundaries.json` schemas, and Before/After refactors. Run [scripts/check_frontend_architecture.py](scripts/check_frontend_architecture.py) to enforce rules `FMA01`–`FMA06` deterministically.
+Read [references/frontend-modularity-tokens-and-mfe-guide.md](references/frontend-modularity-tokens-and-mfe-guide.md) for the eight grounded frontend-architecture references, canonical `design-tokens.json` and `mfe_boundaries.json` schemas, and Before/After refactors. Run [scripts/check_frontend_architecture.py](scripts/check_frontend_architecture.py) to enforce rules `FMA01`–`FMA06` deterministically.
 
 ## 1. Layered Separation, Headless Components & Data Fetching (`FMA01`, `FMA02`, `FMA04`, `FMA05`)
 

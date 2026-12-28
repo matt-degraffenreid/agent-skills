@@ -16,7 +16,7 @@ description: >-
 
 Feature toggles decouple deployment from release, but every active toggle is inventory with a carrying cost in abstraction, branching, and validation effort. Classify toggles honestly across longevity and dynamism, prefer simpler release seams when possible, isolate flag evaluation behind a Toggle Router or Strategy boundary, test both states, and expire transient flags proactively.
 
-Read [references/feature-toggles-and-release-patterns.md](references/feature-toggles-and-release-patterns.md) for the four grounded Martin Fowler architecture references, canonical `toggles.json` schema, and Before/After Toggle Router refactors. Run [scripts/check_feature_toggles.py](scripts/check_feature_toggles.py) to enforce rules `FTG01`–`FTG06` deterministically.
+Read [references/feature-toggles-and-release-patterns.md](references/feature-toggles-and-release-patterns.md) for the four grounded feature-toggle references, canonical `toggles.json` schema, and Before/After Toggle Router refactors. Run [scripts/check_feature_toggles.py](scripts/check_feature_toggles.py) to enforce rules `FTG01`–`FTG06` deterministically.
 
 ## 1. Taxonomy, Carrying Cost & Progressive Release (`FTG01`, `FTG06`)
 

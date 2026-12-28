@@ -16,7 +16,7 @@ description: >-
 
 Domain-Driven Design scales complex software by partitioning large domains into explicit **Bounded Contexts** with clear inter-context seams, keeping domain invariants inside behavior-rich **Entities**, **Aggregate Roots**, and immutable **Value Objects**, and enforcing a rigorous **Ubiquitous Language** across humans and coding agents.
 
-Read [references/ddd-bounded-contexts-and-modeling-guide.md](references/ddd-bounded-contexts-and-modeling-guide.md) for the nine live-grounded Martin Fowler references, canonical `context_map.json` and `glossary.json` schemas, and Before/After refactors. Run [scripts/check_domain_boundaries.py](scripts/check_domain_boundaries.py) to enforce rules `DDD01`–`DDD06` deterministically.
+Read [references/ddd-bounded-contexts-and-modeling-guide.md](references/ddd-bounded-contexts-and-modeling-guide.md) for the nine live-grounded domain-modeling references, canonical `context_map.json` and `glossary.json` schemas, and Before/After refactors. Run [scripts/check_domain_boundaries.py](scripts/check_domain_boundaries.py) to enforce rules `DDD01`–`DDD06` deterministically.
 
 ## 1. Strategic Boundaries & Ubiquitous Language (`DDD01`, `DDD06`)
 
