@@ -30,8 +30,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "agent-architecture"
-    / "skills"
     / "coding-agent-harness-engineering"
     / "scripts"
     / "audit_harness.py"

@@ -32,8 +32,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "tests-as-data-and-verification-shapes"
     / "scripts"
     / "audit_test_architecture.py"

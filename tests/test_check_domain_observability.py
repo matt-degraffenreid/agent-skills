@@ -31,8 +31,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "domain-oriented-observability"
     / "scripts"
     / "check_domain_observability.py"

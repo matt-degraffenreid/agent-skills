@@ -31,8 +31,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "bounded-context-and-domain-modeling"
     / "scripts"
     / "check_domain_boundaries.py"
