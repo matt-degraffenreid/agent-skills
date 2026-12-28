@@ -12,10 +12,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and benchmark gate for mechanical sympathy & perf (PRF01-PRF06).
+"""Audits Python codebases and benchmarks for performance invariants (PRF01-PRF06).
 
-Enforces mechanical sympathy, LMAX single-writer, and Threshold
-Test, and distribution-aware benchmarking invariants:
+Enforces mechanical sympathy, LMAX single-writer, Threshold Test, and
+distribution-aware benchmarking invariants:
   PRF01  N+1 remote, database, or file I/O inside loops or comprehensions
   PRF02  Unbounded in-memory queue missing positive maxsize/maxlen backpressure
   PRF03  Naive average-only benchmark/budget, low sample count, or bad percentiles
@@ -456,9 +456,22 @@ PERF_FUNC_NAME_RE = re.compile(
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -467,7 +480,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic performance-invariant audit finding."""
+    """Represents a single deterministic performance-invariant audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `PRF01` through `PRF06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -479,7 +505,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -492,7 +523,16 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ImportAliases:
-    """Module-level import aliases resolved from AST."""
+    """Stores module-level import aliases resolved from a Python AST.
+
+    Attributes:
+        module_aliases: A mapping from local alias names to imported module
+            names.
+        symbol_aliases: A mapping from local symbol names to fully qualified
+            imported symbol names.
+        imported_modules: A frozenset of top-level and dotted module names
+            imported by the file.
+    """
 
     module_aliases: dict[str, str]
     symbol_aliases: dict[str, str]
@@ -501,7 +541,15 @@ class ImportAliases:
 
 @dataclasses.dataclass(frozen=True)
 class BenchmarkDoc:
-    """Loaded benchmark.json artifact."""
+    """Stores a loaded `benchmark.json` artifact.
+
+    Attributes:
+        path: The resolved filesystem path to the benchmark JSON file.
+        display_path: The portable relative POSIX path shown in reports.
+        benchmarks: A tuple of benchmark measurement dictionaries.
+        inline_budgets: A mapping from benchmark names to inline budget
+            dictionaries declared alongside measurements.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -511,7 +559,18 @@ class BenchmarkDoc:
 
 @dataclasses.dataclass(frozen=True)
 class BaselineDoc:
-    """Loaded baseline.json / perf_budget.json artifact."""
+    """Stores a loaded `baseline.json` or `perf_budget.json` artifact.
+
+    Attributes:
+        path: The resolved filesystem path to the baseline JSON file.
+        display_path: The portable relative POSIX path shown in reports.
+        budgets: A mapping from benchmark names to baseline or budget threshold
+            dictionaries.
+        min_sample_count: The minimum required sample count declared in the
+            file, or None if omitted.
+        max_regression_pct: The maximum allowed regression percentage declared
+            in the file, or None if omitted.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -3914,7 +3973,23 @@ def _resolve_cli_secondary_path(
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes PRF01-PRF06 checks and returns (exit_code, report)."""
+    """Audits the target path against all PRF01-PRF06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested Python or JSON input exceeds the
+            parser recursion limit.
+    """
     if args.min_samples is not None and args.min_samples <= 0:
         raise FatalCliError(
             "INVALID_ARGUMENT",
@@ -4084,7 +4159,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_performance_invariants."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)
