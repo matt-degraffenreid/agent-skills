@@ -58,7 +58,16 @@ _IGNORE = shutil.ignore_patterns('__pycache__', '*.pyc', '.pytest_cache')
 
 @dataclasses.dataclass(frozen=True)
 class SyncAction:
-    """One planned or applied skill installation action."""
+    """Represents one planned or applied skill installation action.
+
+    Attributes:
+        skill: The skill directory name.
+        domain: The collection alias that owns the skill.
+        source: The absolute source path of the skill directory.
+        destination: The absolute destination path inside the target directory.
+        status: The action status, such as `would_copy`, `copied`, `symlinked`,
+            or `skipped_exists`.
+    """
 
     skill: str
     domain: str
@@ -67,7 +76,12 @@ class SyncAction:
     status: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes action metadata for JSON output."""
+        """Converts the action metadata to a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary with `skill`, `domain`, `source`, `destination`, and
+            `status` string entries.
+        """
         return {
             'skill': self.skill,
             'domain': self.domain,
@@ -150,7 +164,23 @@ def sync_skills(
     apply: bool,
     force: bool,
 ) -> list[SyncAction]:
-    """Plans or applies skill sync operations into dest_root."""
+    """Plans or applies skill installations into a destination directory.
+
+    Args:
+        root: The repository root directory containing `.claude-plugin/marketplace.json`
+            and root skill folders.
+        dest_root: The target directory where skills are copied or symlinked.
+        domains: The collection aliases or plugin names to include.
+        mode: The installation mode, either `copy` or `symlink`.
+        apply: If true, writes or symlinks skills to `dest_root`. If false,
+            returns a dry-run plan without modifying the filesystem.
+        force: If true, overwrites existing entries at the destination. If
+            false, skips skills that already exist.
+
+    Returns:
+        The list of `SyncAction` records describing each planned or applied
+        skill operation.
+    """
     if apply:
         dest_root.mkdir(parents=True, exist_ok=True)
     return [
@@ -232,7 +262,15 @@ def _render_output(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for syncing skills across coding agents."""
+    """Runs the cross-agent skill sync utility from command-line arguments.
+
+    Args:
+        argv: Optional. The argument sequence to parse. Defaults to `sys.argv`
+            when `None`.
+
+    Returns:
+        The process exit code (`0` on success).
+    """
     args = _parse_args(argv)
     root = pathlib.Path(__file__).resolve().parents[1]
     dest_root = (

@@ -254,7 +254,29 @@ def _finish_plugin(
 
 
 def generate_plugins(root: pathlib.Path) -> dict[str, int]:
-    """Regenerates all plugin trees and multi-harness marketplaces."""
+    """Generates self-contained plugin bundles and multi-harness marketplaces.
+
+    Reads `.claude-plugin/marketplace.json` and `scripts/listings.json`,
+    recreates `plugins/` and `.agents/plugins/`, writes Codex, Cursor, Grok,
+    and Gemini manifests, copies skill directories without symlinks, and
+    verifies that zero symlinks exist inside `plugins/`.
+
+    Args:
+        root: The repository root directory.
+
+    Returns:
+        A summary mapping containing `collections`, `collection_copies`, and
+        `bundle_skills` integer counts.
+
+    Raises:
+        ValueError: If a collection name clashes with `agent-skills` or if
+            `scripts/listings.json` is missing required fields or exceeds
+            character limits.
+        FileNotFoundError: If a skill listed in `.claude-plugin/marketplace.json`
+            lacks a root `SKILL.md` file.
+        RuntimeError: If any symlink is detected in the generated `plugins/`
+            tree.
+    """
     mkt_path = root / '.claude-plugin' / 'marketplace.json'
     listings_path = root / 'scripts' / 'listings.json'
     mkt = json.loads(mkt_path.read_text(encoding='utf-8'))
@@ -423,7 +445,15 @@ def generate_plugins(root: pathlib.Path) -> dict[str, int]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for generating plugins and marketplaces."""
+    """Runs the plugin and marketplace generator from command-line arguments.
+
+    Args:
+        argv: Optional. The argument sequence to parse. Defaults to `sys.argv`
+            when `None`.
+
+    Returns:
+        The process exit code (`0` on success).
+    """
     parser = argparse.ArgumentParser(
         description='Generate multi-harness plugin trees and marketplaces.'
     )

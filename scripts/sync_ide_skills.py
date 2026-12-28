@@ -51,7 +51,14 @@ IDE_SKILL_DIRS: tuple[str, ...] = (
 
 
 def discover_root_skills(root: pathlib.Path) -> list[str]:
-    """Returns sorted top-level skill directory names containing SKILL.md."""
+    """Gets the sorted names of top-level skill directories in the repository.
+
+    Args:
+        root: The repository root directory to scan.
+
+    Returns:
+        The sorted list of non-hidden directory names that contain `SKILL.md`.
+    """
     skills: list[str] = []
     for entry in sorted(root.iterdir()):
         if entry.name.startswith('.') or entry.is_symlink():
@@ -62,7 +69,22 @@ def discover_root_skills(root: pathlib.Path) -> list[str]:
 
 
 def sync_ide_symlinks(root: pathlib.Path) -> list[str]:
-    """Recreates relative symlinks in all IDE skill directories."""
+    """Creates relative skill symlinks in all supported IDE skill directories.
+
+    Replaces `.claude/skills/`, `.cursor/skills/`, `.windsurf/skills/`,
+    `.pi/skills/`, and `.agents/skills/` with relative symlinks pointing to
+    `../../<skill-name>` and verifies every link resolves to a `SKILL.md`.
+
+    Args:
+        root: The repository root directory.
+
+    Returns:
+        The sorted list of synced skill directory names.
+
+    Raises:
+        RuntimeError: If no root skill directories exist or a created symlink
+            does not resolve to `SKILL.md`.
+    """
     skills = discover_root_skills(root)
     if not skills:
         raise RuntimeError(
@@ -84,7 +106,15 @@ def sync_ide_symlinks(root: pathlib.Path) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for syncing IDE mirrors and plugin trees."""
+    """Runs the IDE symlink sync and plugin generator from CLI arguments.
+
+    Args:
+        argv: Optional. The argument sequence to parse. Defaults to `sys.argv`
+            when `None`.
+
+    Returns:
+        The process exit code (`0` on success).
+    """
     parser = argparse.ArgumentParser(
         description='Sync IDE skill symlinks and regenerate plugin trees.'
     )

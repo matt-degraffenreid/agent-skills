@@ -35,7 +35,24 @@ sys.dont_write_bytecode = True
 
 
 def build_archive(root: pathlib.Path, out_path: pathlib.Path) -> tuple[int, str]:
-    """Builds the Gemini CLI extension archive and returns (count, version)."""
+    """Builds the Gemini CLI extension release archive.
+
+    Packages `gemini-extension.json`, `LICENSE`, `plugins/agent-skills/README.md`,
+    and `plugins/agent-skills/skills/` into a gzip-compressed tar archive.
+
+    Args:
+        root: The repository root directory containing the extension manifest
+            and generated bundle.
+        out_path: The destination path for the `.tar.gz` archive.
+
+    Returns:
+        A `(skill_count, version)` tuple containing the number of packaged
+        skills and the extension version string.
+
+    Raises:
+        FileNotFoundError: If `gemini-extension.json`, `LICENSE`, the bundle
+            README, or the bundle skills directory does not exist.
+    """
     ext_manifest = root / 'gemini-extension.json'
     license_file = root / 'LICENSE'
     bundle_dir = root / 'plugins' / 'agent-skills'
@@ -62,7 +79,15 @@ def build_archive(root: pathlib.Path, out_path: pathlib.Path) -> tuple[int, str]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for building the Gemini CLI extension tarball."""
+    """Runs the Gemini CLI extension packager from command-line arguments.
+
+    Args:
+        argv: Optional. The argument sequence to parse. Defaults to `sys.argv`
+            when `None`.
+
+    Returns:
+        The process exit code (`0` on success).
+    """
     parser = argparse.ArgumentParser(
         description='Build Gemini CLI extension release archive.'
     )

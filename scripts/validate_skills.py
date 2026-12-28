@@ -138,7 +138,14 @@ def _build_term_rules() -> tuple[tuple[str, re.Pattern[str]], ...]:
 
 @dataclasses.dataclass(frozen=True)
 class ValidationIssue:
-    """One validation error or warning."""
+    """Represents one validation error or warning found in the repository.
+
+    Attributes:
+        severity: The issue severity, either `ERROR` or `WARNING`.
+        code: The machine-readable rule identifier, such as `MKT01` or `LNK01`.
+        path: The repository-relative file path or check label.
+        message: The human-readable diagnostic explaining the failure.
+    """
 
     severity: str
     code: str
@@ -146,7 +153,11 @@ class ValidationIssue:
     message: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the issue for JSON output."""
+        """Converts the validation issue to a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary with `severity`, `code`, `path`, and `message` keys.
+        """
         return {
             'severity': self.severity,
             'code': self.code,
@@ -1052,7 +1063,16 @@ def _render_report(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for repository skill and hygiene validation."""
+    """Runs repository manifest, link, hygiene, and script validation.
+
+    Args:
+        argv: Optional. The argument sequence to parse. Defaults to `sys.argv`
+            when `None`.
+
+    Returns:
+        The process exit code: `0` if validation passes, or `1` if errors exist
+        (or warnings exist when `--strict` is set).
+    """
     args = _parse_args(argv)
     root = pathlib.Path(args.root).resolve()
     issues: list[ValidationIssue] = []
