@@ -35,12 +35,19 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
-DOMAINS: tuple[str, ...] = (
-    'engineering',
-    'agent-architecture',
-    'autonomous-sdlc',
-    'product-and-craft',
+COLLECTIONS: tuple[str, ...] = (
+    'engineering-skills',
+    'agent-architecture-skills',
+    'autonomous-sdlc-skills',
+    'product-and-craft-skills',
 )
+
+NON_SKILL_DIRS: frozenset[str] = frozenset({
+    'docs',
+    'plugins',
+    'scripts',
+    'tests',
+})
 
 SKIP_DIRS: frozenset[str] = frozenset({
     '.git',
@@ -239,13 +246,14 @@ def _load_json(
     return parsed
 
 
-def _validate_plugin_manifest(
+def _validate_plugin_manifest_file(
     root: pathlib.Path,
-    src: str,
+    rel: str,
     issues: list[ValidationIssue],
+    *,
+    forbid_skills_key: bool = False,
 ) -> None:
-    """Validates one domain plugin.json manifest."""
-    rel = f'{src}/.claude-plugin/plugin.json'
+    """Validates one plugin.json manifest file."""
     manifest_path = root / rel
     if not manifest_path.resolve().is_relative_to(root.resolve()):
         issues.append(
@@ -260,7 +268,7 @@ def _validate_plugin_manifest(
     pdata = _load_json(manifest_path, rel, 'PLG01', 'PLG02', issues)
     if pdata is None:
         return
-    if 'skills' in pdata:
+    if forbid_skills_key and 'skills' in pdata:
         issues.append(
             ValidationIssue(
                 'ERROR',
@@ -281,14 +289,15 @@ def _validate_plugin_manifest(
 def _validate_manifests(
     root: pathlib.Path,
     issues: list[ValidationIssue],
-) -> set[str]:
-    """Validates marketplace.json and per-domain plugin.json manifests."""
-    registered: set[str] = set()
+) -> tuple[set[str], set[str]]:
+    """Validates marketplace.json and generated plugin manifests."""
+    registered_plugins: set[str] = set()
+    registered_skills: set[str] = set()
     mkt_rel = '.claude-plugin/marketplace.json'
     mkt = _load_json(root / mkt_rel, mkt_rel, 'MKT01', 'MKT02', issues)
     if mkt is None:
-        return registered
-    for req_key in ('name', 'version', 'plugins'):
+        return registered_plugins, registered_skills
+    for req_key in ('name', 'plugins'):
         if not mkt.get(req_key):
             issues.append(
                 ValidationIssue(
@@ -298,6 +307,19 @@ def _validate_manifests(
                     f'Missing required key `{req_key}`.',
                 )
             )
+    meta = mkt.get('metadata')
+    has_version = bool(mkt.get('version')) or (
+        isinstance(meta, dict) and bool(meta.get('version'))
+    )
+    if not has_version:
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'MKT03',
+                mkt_rel,
+                'Missing required key `version` or `metadata.version`.',
+            )
+        )
     plugins = mkt.get('plugins', [])
     if not isinstance(plugins, list):
         issues.append(
@@ -305,13 +327,77 @@ def _validate_manifests(
                 'ERROR', 'MKT04', mkt_rel, '`plugins` must be a JSON array.'
             )
         )
-        return registered
+        return registered_plugins, registered_skills
+
+    resolved_root = root.resolve()
     for entry in plugins:
-        if isinstance(entry, dict):
-            src = str(entry.get('source', '')).removeprefix('./')
-            registered.add(src)
-            _validate_plugin_manifest(root, src, issues)
-    return registered
+        if not isinstance(entry, dict):
+            continue
+        pname = str(entry.get('name', ''))
+        src = str(entry.get('source', './'))
+        src_resolved = (root / src).resolve()
+        if not src_resolved.is_relative_to(resolved_root):
+            issues.append(
+                ValidationIssue(
+                    'ERROR',
+                    'PLG02',
+                    f'{src}/.claude-plugin/plugin.json',
+                    'Plugin source path escapes repository root.',
+                )
+            )
+            continue
+        if pname:
+            registered_plugins.add(pname)
+            _validate_plugin_manifest_file(
+                root,
+                f'plugins/{pname}/.claude-plugin/plugin.json',
+                issues,
+                forbid_skills_key=True,
+            )
+            _validate_plugin_manifest_file(
+                root,
+                f'plugins/{pname}/plugin.json',
+                issues,
+                forbid_skills_key=True,
+            )
+            _validate_plugin_manifest_file(
+                root,
+                f'plugins/{pname}/.codex-plugin/plugin.json',
+                issues,
+                forbid_skills_key=False,
+            )
+        skills = entry.get('skills', [])
+        if isinstance(skills, list):
+            for raw_sk in skills:
+                sk = str(raw_sk).removeprefix('./').rstrip('/')
+                if sk:
+                    registered_skills.add(sk)
+
+    bundle_name = str(mkt.get('name', 'agent-skills'))
+    if (root / 'plugins' / bundle_name).is_dir():
+        _validate_plugin_manifest_file(
+            root,
+            f'plugins/{bundle_name}/.claude-plugin/plugin.json',
+            issues,
+            forbid_skills_key=True,
+        )
+        _validate_plugin_manifest_file(
+            root,
+            f'plugins/{bundle_name}/plugin.json',
+            issues,
+            forbid_skills_key=True,
+        )
+
+    for extra_rel in (
+        '.agents/plugins/marketplace.json',
+        '.cursor-plugin/marketplace.json',
+        '.grok-plugin/marketplace.json',
+        'gemini-extension.json',
+    ):
+        if (root / extra_rel).exists():
+            _load_json(root / extra_rel, extra_rel, 'MKT01', 'MKT02', issues)
+
+    return registered_plugins, registered_skills
 
 
 def _validate_one_skill(
@@ -438,16 +524,20 @@ def _validate_repo_doc_links(
     root: pathlib.Path,
     issues: list[ValidationIssue],
 ) -> None:
-    """Checks relative links in root, docs/, and domain README files."""
+    """Checks relative links in root, docs/, and plugin README files."""
     candidates: list[pathlib.Path] = [
         root / 'README.md',
         root / 'CONTRIBUTING.md',
+        root / 'SECURITY.md',
     ]
     docs_dir = root / 'docs'
     if docs_dir.is_dir():
         candidates.extend(sorted(docs_dir.rglob('*.md')))
-    for domain in DOMAINS:
-        candidates.append(root / domain / 'README.md')
+    plugins_dir = root / 'plugins'
+    if plugins_dir.is_dir():
+        for pdir in sorted(plugins_dir.iterdir()):
+            if pdir.is_dir():
+                candidates.append(pdir / 'README.md')
     for md_file in candidates:
         if md_file.is_file():
             _check_markdown_links(root, md_file, issues)
@@ -455,34 +545,65 @@ def _validate_repo_doc_links(
 
 def _validate_skills(
     root: pathlib.Path,
-    registered: set[str],
+    registered_plugins: set[str],
+    registered_skills: set[str],
     issues: list[ValidationIssue],
 ) -> int:
-    """Validates all domain bundles and skill packages."""
-    skill_count = 0
-    for domain in DOMAINS:
-        if domain not in registered:
+    """Validates root skills, collection registration, and plugin trees."""
+    for col in COLLECTIONS:
+        if col not in registered_plugins:
             issues.append(
                 ValidationIssue(
                     'ERROR',
                     'DOM01',
-                    domain,
-                    f'Domain `{domain}` not registered in marketplace.json.',
+                    col,
+                    f'Collection `{col}` not registered in marketplace.json.',
                 )
             )
-        skills_dir = root / domain / 'skills'
-        if not skills_dir.is_dir():
-            issues.append(
-                ValidationIssue(
-                    'ERROR', 'DOM02', f'{domain}/skills', 'Missing skills dir.'
-                )
-            )
+
+    discovered: set[str] = set()
+    for entry in sorted(root.iterdir()):
+        if entry.name.startswith('.') or entry.name in NON_SKILL_DIRS:
             continue
-        for entry in sorted(skills_dir.iterdir()):
-            if entry.is_dir():
-                skill_count += 1
+        if entry.is_dir() and not entry.is_symlink():
+            if (entry / 'SKILL.md').is_file():
+                discovered.add(entry.name)
                 _validate_one_skill(root, entry, issues)
-    return skill_count
+
+    for sk in sorted(discovered - registered_skills):
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'SKL04',
+                sk,
+                f'Root skill `{sk}` is not listed in marketplace.json.',
+            )
+        )
+    for sk in sorted(registered_skills - discovered):
+        issues.append(
+            ValidationIssue(
+                'ERROR',
+                'SKL01',
+                sk,
+                f'Registered skill `{sk}` is missing at repository root.',
+            )
+        )
+
+    plugins_dir = root / 'plugins'
+    if plugins_dir.is_dir():
+        for item in sorted(plugins_dir.rglob('*')):
+            if item.is_symlink():
+                issues.append(
+                    ValidationIssue(
+                        'ERROR',
+                        'PLG05',
+                        item.relative_to(root).as_posix(),
+                        'Symlink found in plugins/; Agent Plugins requires '
+                        'real files.',
+                    )
+                )
+
+    return len(discovered)
 
 
 def _scan_file_lines(
@@ -609,108 +730,108 @@ def _scan_leaks(root: pathlib.Path, issues: list[ValidationIssue]) -> int:
 def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
     """Returns embedded script verification commands."""
     py = sys.executable
-    eng = root / 'engineering' / 'skills'
-    arch = root / 'agent-architecture' / 'skills'
-    pc = root / 'product-and-craft' / 'skills'
-    acc = eng / 'atomic-conventional-commits/scripts/check_atomic_commit.py'
-    sdd = eng / 'spec-driven-design/scripts/check_sdd_spec.py'
-    kof = eng / 'sdd-execution-kickoff/scripts/sdd_kickoff_tool.py'
-    doc_dir = pc / 'developer-docs-style'
+    acc = root / 'atomic-conventional-commits/scripts/check_atomic_commit.py'
+    sdd = root / 'spec-driven-design/scripts/check_sdd_spec.py'
+    kof = root / 'sdd-execution-kickoff/scripts/sdd_kickoff_tool.py'
+    doc_dir = root / 'developer-docs-style'
     doc = doc_dir / 'scripts/check_doc_style.py'
-    cdc = eng / 'contract-driven-verification/scripts/check_contracts.py'
+    cdc = root / 'contract-driven-verification/scripts/check_contracts.py'
     dst = (
-        eng
+        root
         / 'deterministic-simulation-testing/scripts/check_test_determinism.py'
     )
     evo = (
-        eng / 'evolutionary-api-migration/scripts/check_migration_boundary.py'
+        root / 'evolutionary-api-migration/scripts/check_migration_boundary.py'
     )
     tad = (
-        eng
+        root
         / 'tests-as-data-and-verification-shapes/scripts/'
         'audit_test_architecture.py'
     )
     leg = (
-        eng
+        root
         / 'legacy-characterization-and-seam-discovery/scripts/'
         'check_legacy_seams.py'
     )
     dat = (
-        eng
+        root
         / 'data-contracts-and-agent-ready-data/scripts/check_data_product.py'
     )
     ftg = (
-        eng / 'feature-toggle-lifecycle/scripts/check_feature_toggles.py'
+        root / 'feature-toggle-lifecycle/scripts/check_feature_toggles.py'
     )
     obs = (
-        eng
+        root
         / 'domain-oriented-observability/scripts/'
         'check_domain_observability.py'
     )
     evt = (
-        eng
+        root
         / 'event-driven-and-cqrs-boundaries/scripts/'
         'check_event_architecture.py'
     )
     dcp = (
-        eng
+        root
         / 'distributed-coordination-patterns/scripts/'
         'check_distributed_coordination.py'
     )
     res = (
-        eng
+        root
         / 'resilient-integration-patterns/scripts/'
         'check_resilience_boundaries.py'
     )
     dbm = (
-        eng / 'evolutionary-database-design/scripts/check_db_migrations.py'
+        root / 'evolutionary-database-design/scripts/check_db_migrations.py'
     )
     ddd = (
-        eng
+        root
         / 'bounded-context-and-domain-modeling/scripts/'
         'check_domain_boundaries.py'
     )
     ref = (
-        eng
+        root
         / 'automated-codemods-and-safe-refactoring/scripts/'
         'check_refactoring_safety.py'
     )
     adr = (
-        eng
+        root
         / 'architecture-decision-records-and-fitness/scripts/'
         'check_adr_fitness.py'
     )
     cdp = (
-        eng
+        root
         / 'continuous-delivery-and-reproducible-pipelines/scripts/'
         'check_delivery_pipeline.py'
     )
     fma = (
-        eng
+        root
         / 'frontend-modular-architecture/scripts/'
         'check_frontend_architecture.py'
     )
     prf = (
-        eng
+        root
         / 'mechanical-sympathy-and-performance-invariants/scripts/'
         'check_performance_invariants.py'
     )
-    hrn = arch / 'coding-agent-harness-engineering/scripts/audit_harness.py'
-    dur = arch / 'durable-agent-execution/scripts/check_durable_workflow.py'
+    hrn = root / 'coding-agent-harness-engineering/scripts/audit_harness.py'
+    dur = root / 'durable-agent-execution/scripts/check_durable_workflow.py'
     sec = (
-        arch
+        root
         / 'agentic-security-boundaries/scripts/check_agent_security.py'
     )
     dsl = (
-        arch
+        root
         / 'llm-dsl-and-structured-boundaries/scripts/check_llm_boundaries.py'
     )
     orc = (
-        arch
+        root
         / 'orchestrator-working-memory-budget/scripts/'
         'check_orchestration_budget.py'
     )
     sync = root / 'scripts/sync_skills.py'
+    sync_ide = root / 'scripts/sync_ide_skills.py'
+    gen_plugins = root / 'scripts/generate_plugins.py'
+    build_gem = root / 'scripts/build_gemini_extension.py'
     validator = root / 'scripts/validate_skills.py'
     return (
         (
@@ -721,6 +842,9 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
                 '-m',
                 'py_compile',
                 str(sync),
+                str(sync_ide),
+                str(gen_plugins),
+                str(build_gem),
                 str(validator),
                 str(acc),
                 str(sdd),
@@ -751,6 +875,9 @@ def _embedded_checks(root: pathlib.Path) -> tuple[tuple[str, list[str]], ...]:
                 str(prf),
             ],
         ),
+        ('generate_plugins --help', [py, '-B', str(gen_plugins), '--help']),
+        ('sync_ide_skills --help', [py, '-B', str(sync_ide), '--help']),
+        ('build_gemini_extension --help', [py, '-B', str(build_gem), '--help']),
         ('check_atomic_commit --help', [py, '-B', str(acc), '--help']),
         ('check_sdd_spec --help', [py, '-B', str(sdd), '--help']),
         ('sdd_kickoff_tool --help', [py, '-B', str(kof), '--help']),
@@ -930,8 +1057,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     root = pathlib.Path(args.root).resolve()
     issues: list[ValidationIssue] = []
 
-    registered = _validate_manifests(root, issues)
-    skill_count = _validate_skills(root, registered, issues)
+    reg_plugins, reg_skills = _validate_manifests(root, issues)
+    skill_count = _validate_skills(root, reg_plugins, reg_skills, issues)
     _validate_repo_doc_links(root, issues)
     scanned_files = _scan_leaks(root, issues)
     if args.run_scripts:
