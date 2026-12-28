@@ -113,7 +113,7 @@ def _init_git_repo(repo: Path) -> None:
 
 
 def _sample_manifest() -> dict[str, Any]:
-    """Returns a valid toggles.json spanning all 4 Fowler categories."""
+    """Returns a valid toggles.json spanning all 4 toggle categories."""
     return {
         "router_paths": ["src/toggles"],
         "domain_paths": ["src/domain"],
