@@ -34,12 +34,16 @@ import pathlib
 import shutil
 import sys
 
-DOMAINS: tuple[str, ...] = (
-    'engineering',
-    'agent-architecture',
-    'autonomous-sdlc',
-    'product-and-craft',
-)
+sys.dont_write_bytecode = True
+
+DOMAIN_ALIASES: dict[str, str] = {
+    'engineering': 'engineering-skills',
+    'agent-architecture': 'agent-architecture-skills',
+    'autonomous-sdlc': 'autonomous-sdlc-skills',
+    'product-and-craft': 'product-and-craft-skills',
+}
+
+DOMAINS: tuple[str, ...] = tuple(DOMAIN_ALIASES.keys())
 
 TARGET_DIRS: dict[str, pathlib.Path] = {
     'agents': pathlib.Path('~/.agents/skills'),
@@ -77,15 +81,24 @@ def _collect_skills(
     root: pathlib.Path,
     domains: Sequence[str],
 ) -> list[tuple[str, pathlib.Path]]:
-    """Collects (domain, skill_dir) pairs for the requested domains."""
+    """Collects (domain, skill_dir) pairs from marketplace.json."""
+    mkt_path = root / '.claude-plugin' / 'marketplace.json'
+    if not mkt_path.is_file():
+        return []
+    mkt = json.loads(mkt_path.read_text(encoding='utf-8'))
+    wanted = {DOMAIN_ALIASES.get(d, d) for d in domains}
+    reverse_alias = {v: k for k, v in DOMAIN_ALIASES.items()}
     selected: list[tuple[str, pathlib.Path]] = []
-    for domain in domains:
-        skills_root = root / domain / 'skills'
-        if not skills_root.is_dir():
+    for plugin in mkt.get('plugins', []):
+        pname = str(plugin.get('name', ''))
+        if pname not in wanted:
             continue
-        for entry in sorted(skills_root.iterdir()):
-            if entry.is_dir() and (entry / 'SKILL.md').is_file():
-                selected.append((domain, entry))
+        domain = reverse_alias.get(pname, pname)
+        for raw_sk in sorted(plugin.get('skills', [])):
+            sk = str(raw_sk).removeprefix('./').rstrip('/')
+            skill_dir = root / sk
+            if skill_dir.is_dir() and (skill_dir / 'SKILL.md').is_file():
+                selected.append((domain, skill_dir))
     return selected
 
 
@@ -170,8 +183,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         '--domain',
         action='append',
-        choices=(*DOMAINS, 'all'),
-        help='Domain bundle to sync (repeatable; defaults to all).',
+        choices=(*DOMAINS, *DOMAIN_ALIASES.values(), 'all'),
+        help='Collection to sync (repeatable; defaults to all).',
     )
     parser.add_argument(
         '--mode',
