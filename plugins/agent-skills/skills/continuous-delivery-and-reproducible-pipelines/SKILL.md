@@ -18,7 +18,7 @@ description: >-
 
 Continuous Delivery keeps software—including code, data, and ML models—in a releasable state through reproducible builds, immutable artifacts, staged verification pipelines, and rapid safe rollback. Pin every build input, build artifacts once and promote them unchanged through progressive gates, and keep integration branches short-lived on a release-ready mainline.
 
-Read [references/continuous-delivery-pipelines-and-cd4ml-guide.md](references/continuous-delivery-pipelines-and-cd4ml-guide.md) for the nine grounded Martin Fowler architecture references, canonical `pipeline.json` and `ml_release.json` schemas, and Before/After refactors. Run [scripts/check_delivery_pipeline.py](scripts/check_delivery_pipeline.py) to enforce rules `CDP01`–`CDP06` deterministically.
+Read [references/continuous-delivery-pipelines-and-cd4ml-guide.md](references/continuous-delivery-pipelines-and-cd4ml-guide.md) for the nine grounded continuous-delivery references, canonical `pipeline.json` and `ml_release.json` schemas, and Before/After refactors. Run [scripts/check_delivery_pipeline.py](scripts/check_delivery_pipeline.py) to enforce rules `CDP01`–`CDP06` deterministically.
 
 ## 1. Reproducible Builds & Immutable Artifacts (`CDP01`–`CDP03`)
 

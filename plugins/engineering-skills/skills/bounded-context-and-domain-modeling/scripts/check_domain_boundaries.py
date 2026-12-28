@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only AST and manifest gate for DDD domain boundaries (DDD01-DDD06).
 
-Enforces Martin Fowler / Eric Evans Domain-Driven Design invariants:
+Enforces Domain-Driven Design bounded-context invariants:
   DDD01  Cross-Bounded-Context internal import bypassing public_facades
   DDD02  Mutable Value Object (unfrozen dataclass, setters, mutable containers)
   DDD03  Leaked mutable collection (Encapsulated Collection breach)

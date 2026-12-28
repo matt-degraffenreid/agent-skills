@@ -16,7 +16,7 @@ description: >-
 
 Software runs fastest when it works with modern hardware rather than against it: prefer predictable sequential access, isolate writes to a single thread, bound every queue for backpressure, and guard regressions with distribution-aware Threshold Tests instead of misleading averages.
 
-Read [references/mechanical-sympathy-lmax-and-thresholds-guide.md](references/mechanical-sympathy-lmax-and-thresholds-guide.md) for the four grounded Martin Fowler architecture references, canonical `benchmark.json` and `baseline.json`/`perf_budget.json` schemas, and Before/After refactors. Run [scripts/check_performance_invariants.py](scripts/check_performance_invariants.py) to enforce rules `PRF01`–`PRF06` deterministically.
+Read [references/mechanical-sympathy-lmax-and-thresholds-guide.md](references/mechanical-sympathy-lmax-and-thresholds-guide.md) for the four grounded performance-architecture references, canonical `benchmark.json` and `baseline.json`/`perf_budget.json` schemas, and Before/After refactors. Run [scripts/check_performance_invariants.py](scripts/check_performance_invariants.py) to enforce rules `PRF01`–`PRF06` deterministically.
 
 ## 1. Hardware-Sympathetic Design & LMAX Principles (`PRF01`, `PRF02`, `PRF05`, `PRF06`)
 

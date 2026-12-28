@@ -16,7 +16,7 @@ description: >-
 
 "Event-driven" conflates four distinct patterns—**Event Notification**, **Event-Carried State Transfer (ECST)**, **Event Sourcing**, and **CQRS**—each with different coupling, consistency, and complexity trade-offs. Separate those contracts explicitly, keep domain events as immutable past-tense facts, keep read handlers and replay projections pure, and preserve append-only record history whenever retroactive corrections occur.
 
-Read [references/event-driven-cqrs-and-bitemporal-guide.md](references/event-driven-cqrs-and-bitemporal-guide.md) for the five primary Martin Fowler architecture essays, the canonical `event_catalog.json` schema, and Red-to-Green patterns. Run [scripts/check_event_architecture.py](scripts/check_event_architecture.py) to enforce rules `EVT01`–`EVT06` deterministically.
+Read [references/event-driven-cqrs-and-bitemporal-guide.md](references/event-driven-cqrs-and-bitemporal-guide.md) for the five primary event-architecture references, the canonical `event_catalog.json` schema, and Red-to-Green patterns. Run [scripts/check_event_architecture.py](scripts/check_event_architecture.py) to enforce rules `EVT01`–`EVT06` deterministically.
 
 ## 1. Event Taxonomy, Immutable Envelopes & Past-Tense Facts (`EVT01`, `EVT02`, `EVT05`)
 

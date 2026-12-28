@@ -15,7 +15,7 @@ description: >-
 
 Guide architectural evolution with concise, immutable Architecture Decision Records, automated fitness functions, explicit technology-choice caps, and clean dependency inversion. Keep every significant decision traceable in version control, block silent rewrites of accepted decisions, enforce `Default / Trial / Retire` radar boundaries, verify that fitness claims are backed by real checks, and point high-level domain dependencies inward toward abstract ports.
 
-Read [references/adr-evolutionary-fitness-and-dip-guide.md](references/adr-evolutionary-fitness-and-dip-guide.md) for the six primary Martin Fowler references, canonical ADR template, `tech_radar.json` and `adr_policy.json` schemas, and Before/After refactors. Run [scripts/check_adr_fitness.py](scripts/check_adr_fitness.py) to enforce rules `ADR01`–`ADR06` deterministically.
+Read [references/adr-evolutionary-fitness-and-dip-guide.md](references/adr-evolutionary-fitness-and-dip-guide.md) for the six primary architecture references, canonical ADR template, `tech_radar.json` and `adr_policy.json` schemas, and Before/After refactors. Run [scripts/check_adr_fitness.py](scripts/check_adr_fitness.py) to enforce rules `ADR01`–`ADR06` deterministically.
 
 ## 1. Immutable ADRs & Decision Lineage (`ADR01`, `ADR02`, `ADR03`)
 

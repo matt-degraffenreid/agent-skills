@@ -4,7 +4,7 @@ description: >-
   Portable architectural guidelines and deterministic gate for resilient
   remote integrations, circuit breakers, explicit timeouts, bounded retries,
   Gateway/Connection encapsulation, bounded resource pools, and Application
-  Database isolation. Grounded in Martin Fowler's patterns for distributed
+  Database isolation. Grounded in resilient patterns for distributed
   objects, external service refactoring, circuit breakers, resource pools, and
   database boundaries. Use when auditing outbound HTTP/RPC/subprocess calls,
   designing external service adapters, configuring connection pools or circuit

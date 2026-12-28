@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only static architecture gate for modular frontend code (FMA01-FMA06).
 
-Enforces Martin Fowler / Juntao Qiu / Andreas Kutschmann / Cam Jackson
+Enforces modular frontend architecture, design-token, and micro-frontend
 modular frontend architecture rules:
   FMA01  Network-in-presentation leak (fetch/axios in UI presentation files)
   FMA02  Request-waterfall anti-pattern (sequential independent awaits / loops)

@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only pipeline and manifest gate for continuous delivery (CDP01-CDP06).
 
-Enforces Martin Fowler continuous delivery, reproducible build, immutable
+Enforces continuous delivery, reproducible build, immutable
 server, deployment pipeline, and CD4ML governance rules:
   CDP01  Non-reproducible floating base image or unpinned CI action
   CDP02  Unpinned dependency specifier or lockless pip install

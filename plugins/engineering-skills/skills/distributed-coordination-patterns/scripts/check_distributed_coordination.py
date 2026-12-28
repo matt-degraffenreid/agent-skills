@@ -15,7 +15,7 @@
 """Read-only cluster config and AST gate for distributed coordination (DCP01-DCP06).
 
 Enforces distributed coordination and consensus invariants grounded in Unmesh
-Joshi's Patterns of Distributed Systems and Martin Fowler's Transactionless
+distributed-systems coordination and transactionless
 guidance:
   DCP01  Unsafe Quorum math or even-node consensus cluster without tie-breaker
   DCP02  Missing Generation Clock / Fencing Token on leases or storage writes

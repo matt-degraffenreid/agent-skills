@@ -14,7 +14,7 @@
 # limitations under the License.
 """Read-only AST and manifest gate for feature toggle lifecycle (FTG01-FTG06).
 
-Enforces Martin Fowler / Pete Hodgson feature-toggle governance rules:
+Enforces feature-toggle lifecycle and governance rules:
   FTG01  Expired, missing-owner, duplicate, or invalid-status toggle entry
   FTG02  Unregistered or retired feature flag key referenced in source code
   FTG03  Scattered raw env/SDK/global flag reads inside domain logic modules
