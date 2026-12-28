@@ -33,8 +33,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "event-driven-and-cqrs-boundaries"
     / "scripts"
     / "check_event_architecture.py"

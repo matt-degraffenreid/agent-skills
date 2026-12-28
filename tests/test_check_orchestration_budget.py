@@ -31,8 +31,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "agent-architecture"
-    / "skills"
     / "orchestrator-working-memory-budget"
     / "scripts"
     / "check_orchestration_budget.py"

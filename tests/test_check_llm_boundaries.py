@@ -31,8 +31,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "agent-architecture"
-    / "skills"
     / "llm-dsl-and-structured-boundaries"
     / "scripts"
     / "check_llm_boundaries.py"

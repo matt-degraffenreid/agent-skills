@@ -31,8 +31,6 @@ import unittest
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / 'engineering'
-    / 'skills'
     / 'evolutionary-api-migration'
     / 'scripts'
     / 'check_migration_boundary.py'

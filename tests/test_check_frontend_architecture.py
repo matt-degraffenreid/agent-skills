@@ -32,8 +32,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "frontend-modular-architecture"
     / "scripts"
     / "check_frontend_architecture.py"

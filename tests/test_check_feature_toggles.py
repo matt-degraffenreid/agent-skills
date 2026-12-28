@@ -32,8 +32,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "feature-toggle-lifecycle"
     / "scripts"
     / "check_feature_toggles.py"

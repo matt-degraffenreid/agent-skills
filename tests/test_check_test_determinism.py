@@ -30,8 +30,6 @@ import unittest
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "deterministic-simulation-testing"
     / "scripts"
     / "check_test_determinism.py"

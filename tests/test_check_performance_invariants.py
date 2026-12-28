@@ -32,8 +32,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "mechanical-sympathy-and-performance-invariants"
     / "scripts"
     / "check_performance_invariants.py"

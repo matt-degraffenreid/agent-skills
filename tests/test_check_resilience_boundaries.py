@@ -33,8 +33,6 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = (
     REPO_ROOT
-    / "engineering"
-    / "skills"
     / "resilient-integration-patterns"
     / "scripts"
     / "check_resilience_boundaries.py"
