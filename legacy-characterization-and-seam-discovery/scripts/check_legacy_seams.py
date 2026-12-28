@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Deterministic AST, manifest, and git-diff gate for legacy characterization.
+"""Audits legacy modules, manifests, and git diffs for characterization safety.
 
 Enforces rules LEG01-LEG06 covering characterization test coverage, seam
 enabling-point extraction, golden-master SHA-256 verification, Tourist-Trap
@@ -298,9 +298,22 @@ _TRY_NODE_TYPES: tuple[type[ast.AST], ...] = (
 
 
 class FatalCliError(Exception):
-    """Structured fatal CLI or schema error triggering exit code 2."""
+    """Signals an unrecoverable CLI or schema error that exits with code 2.
+
+    Attributes:
+        code: A machine-readable error code describing the failure.
+        message: A human-readable explanation of the error.
+        instruction: A remediation action for correcting the input or command.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: A machine-readable error identifier.
+            message: A human-readable description of the failure.
+            instruction: A remediation instruction for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -309,7 +322,16 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic legacy-seam audit finding."""
+    """Represents one legacy characterization or seam-isolation violation.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, from `LEG01` through `LEG06`.
+        wall: The verification category label for the finding.
+        path: The portable relative POSIX path of the audited file.
+        message: A human-readable description of the violation.
+        instruction: A concrete remediation step for resolving the violation.
+    """
 
     severity: str
     code: str
@@ -319,7 +341,12 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the standard JSON output schema."""
+        """Converts the finding to the standard CLI JSON report mapping.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             'severity': self.severity,
             'code': self.code,
@@ -332,7 +359,15 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ParsedFile:
-    """Cached parsed AST, source lines, and normalized paths for a Python file."""
+    """Caches the parsed AST, source lines, and paths for one Python file.
+
+    Attributes:
+        rel_path: The repository-relative POSIX path of the file.
+        abs_path: The resolved absolute filesystem path of the file.
+        tree: The parsed `ast.Module` syntax tree.
+        lines: A tuple of source text lines from the file.
+        line_count: The total number of lines in the file.
+    """
 
     rel_path: str
     abs_path: pathlib.Path
@@ -343,7 +378,32 @@ class ParsedFile:
 
 @dataclasses.dataclass
 class FileDiffStat:
-    """Parsed git diff statistics and hunk details for one file."""
+    """Stores parsed git diff statistics and hunk details for one file.
+
+    Attributes:
+        git_rel: The git-root-relative POSIX path of the destination file.
+        old_git_rel: The git-root-relative POSIX path before a rename, or
+            `None` if the file was not renamed.
+        repo_rel: The `--repo`-relative POSIX path of the file, or `None` if
+            the file lies outside `--repo`.
+        added_lines: Optional. The count of added lines in the diff. Defaults
+            to `0`.
+        deleted_lines: Optional. The count of deleted lines in the diff.
+            Defaults to `0`.
+        changed_line_nums: Optional. A set of 1-based line numbers modified in
+            the new file. Defaults to an empty set.
+        added_text_lines: Optional. A list of added source line strings.
+            Defaults to an empty list.
+        deleted_text_lines: Optional. A list of deleted source line strings.
+            Defaults to an empty list.
+        is_deleted: Optional. True if the file was deleted in the diff; false
+            otherwise. Defaults to `False`.
+        is_new_file: Optional. True if the file was newly added in the diff;
+            false otherwise. Defaults to `False`.
+        is_full_rename: Optional. True if the file was moved with 100%
+            similarity and no hunk edits; false otherwise. Defaults to
+            `False`.
+    """
 
     git_rel: str
     old_git_rel: str | None
@@ -360,7 +420,13 @@ class FileDiffStat:
 
 @dataclasses.dataclass(frozen=True)
 class SeamSpec:
-    """Declared seam entry inside legacy_modules[].seams."""
+    """Represents one declared seam entry inside `legacy_modules[].seams`.
+
+    Attributes:
+        name: The descriptive name of the seam.
+        enabling_point: The symbol or parameter name acting as the seam's
+            enabling point.
+    """
 
     name: str
     enabling_point: str
@@ -368,7 +434,20 @@ class SeamSpec:
 
 @dataclasses.dataclass(frozen=True)
 class LegacyModuleEntry:
-    """Validated legacy_modules[] entry from legacy_manifest.json."""
+    """Stores one validated entry from `legacy_modules[]` in the manifest.
+
+    Attributes:
+        index: The 0-based index of the entry in `legacy_modules`.
+        raw_path: The raw repository-relative path string declared in the
+            manifest.
+        characterization_tests: A tuple of repository-relative paths to
+            characterization test files covering the module.
+        golden_master: The repository-relative path to a golden-master JSON
+            file, or `None` if not configured.
+        seams: A tuple of `SeamSpec` declarations for the module.
+        documented_side_effects: A frozenset of documented side-effect
+            category identifiers for the module.
+    """
 
     index: int
     raw_path: str
@@ -380,7 +459,17 @@ class LegacyModuleEntry:
 
 @dataclasses.dataclass(frozen=True)
 class LegacyManifest:
-    """Validated top-level legacy_manifest.json data."""
+    """Stores validated top-level configuration from `legacy_manifest.json`.
+
+    Attributes:
+        monolith_line_threshold: The line count above which an uncharacterized
+            Python module is flagged as a monolith.
+        max_rewrite_ratio: The maximum allowed fraction of changed lines in a
+            single diff before flagging a simultaneous rewrite, in `(0, 1]`.
+        exempt_paths: A tuple of POSIX glob patterns exempt from monolith and
+            rewrite checks.
+        legacy_modules: A tuple of validated `LegacyModuleEntry` records.
+    """
 
     monolith_line_threshold: int
     max_rewrite_ratio: float
@@ -390,7 +479,43 @@ class LegacyManifest:
 
 @dataclasses.dataclass
 class TestScopeCtx:
-    """Iterative control-flow context for LEG06 hermeticity checks."""
+    """Tracks iterative control-flow and cleanup state for LEG06 hermeticity checks.
+
+    Attributes:
+        temp_dir_roots: A set of variable names bound to temporary directory
+            roots created within the test scope.
+        temp_child_vars: Optional. A set of variable names derived from
+            `temp_dir_roots`. Defaults to an empty set.
+        pending_temp_objs: Optional. A mapping of variable names to temporary
+            context manager object names before entering a `with` block.
+            Defaults to an empty dict.
+        pending_temp_derived: Optional. A mapping of derived variable names to
+            `(base_var, suffix)` tuples tied to pending temporary objects.
+            Defaults to an empty dict.
+        in_env_patch: Optional. True if execution is currently inside an
+            environment-patching context; false otherwise. Defaults to
+            `False`.
+        patched_names: Optional. A frozenset of symbol or target names
+            currently patched by `unittest.mock.patch` or `monkeypatch`.
+            Defaults to an empty frozenset.
+        finally_env_restored: Optional. True if an enclosing `finally` or
+            cleanup hook restores `os.environ`; false otherwise. Defaults to
+            `False`.
+        finally_chdir_restored: Optional. True if an enclosing `finally` or
+            cleanup hook restores the working directory; false otherwise.
+            Defaults to `False`.
+        finally_restored_globals: Optional. A frozenset of global variable
+            names restored in an enclosing `finally` or cleanup hook. Defaults
+            to an empty frozenset.
+        finally_cleaned_file_vars: Optional. A frozenset of file path variable
+            names removed in an enclosing `finally` or cleanup hook. Defaults
+            to an empty frozenset.
+        finally_cleaned_file_literals: Optional. A frozenset of file path
+            string literals removed in an enclosing `finally` or cleanup hook.
+            Defaults to an empty frozenset.
+        in_finally: Optional. True if execution is currently inspecting a
+            `finally` cleanup block; false otherwise. Defaults to `False`.
+    """
 
     temp_dir_roots: set[str]
     temp_child_vars: set[str] = dataclasses.field(default_factory=set)
@@ -997,7 +1122,20 @@ def _parse_unified_zero_diff(
 
 @dataclasses.dataclass
 class DiffContext:
-    """Resolved diff scope and git metadata for --diff-only / --changed-files."""
+    """Stores resolved diff scope and git metadata for diff-scoped audits.
+
+    Attributes:
+        changed_lines: A mapping from repository-relative POSIX file paths to
+            sets of changed 1-based line numbers, or `None` when auditing the
+            full repository.
+        git_root: The resolved top-level git repository path, or `None` when
+            not running inside a git repository.
+        has_base_commit: True if `base_ref` resolved to an existing git
+            commit; false otherwise.
+        base_ref: The git reference string used as the diff baseline.
+        diff_stats_by_repo_rel: A mapping from repository-relative POSIX file
+            paths to their parsed `FileDiffStat` records.
+    """
 
     changed_lines: dict[str, set[int]] | None
     git_root: pathlib.Path | None
@@ -3075,7 +3213,20 @@ def _extract_target_id_and_literal(
 
 @dataclasses.dataclass
 class CleanupSummary:
-    """Extracted restoration capabilities of a finally block, addCleanup, or tearDown."""
+    """Summarizes resources restored by a `finally`, `addCleanup`, or `tearDown` block.
+
+    Attributes:
+        env_restored: Optional. True if the cleanup block restores
+            `os.environ`; false otherwise. Defaults to `False`.
+        chdir_restored: Optional. True if the cleanup block restores the
+            current working directory; false otherwise. Defaults to `False`.
+        restored_globals: Optional. A set of global variable names restored by
+            the cleanup block. Defaults to an empty set.
+        cleaned_file_vars: Optional. A set of file path variable names removed
+            by the cleanup block. Defaults to an empty set.
+        cleaned_file_literals: Optional. A set of file path string literals
+            removed by the cleanup block. Defaults to an empty set.
+    """
 
     env_restored: bool = False
     chdir_restored: bool = False
@@ -4617,7 +4768,19 @@ def _run_checks(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_legacy_seams."""
+    """Runs the legacy seam audit CLI and prints the report.
+
+    Args:
+        argv: Optional. The sequence of CLI argument strings to parse.
+            Defaults to `None`, which reads from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` if all checks pass, `1` if any error-level
+        finding is reported, or `2` if a fatal CLI or schema error occurs.
+
+    Raises:
+        SystemExit: If argument parsing fails or `--help` is requested.
+    """
     raw_argv = tuple(argv) if argv is not None else tuple(sys.argv[1:])
     parser = _build_parser(raw_argv)
     args = parser.parse_args(argv)

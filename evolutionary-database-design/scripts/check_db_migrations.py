@@ -12,11 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only SQL, migration-directory, and Python AST gate (DBM01-DBM06).
+"""Audits SQL migrations, database policies, and Python data-access code (DBM01-DBM06).
 
 Enforces Evolutionary Database Design, Expand-Contract zero-downtime migration
-safety, rollback parity, parameterized data access, idempotent/non-locking DDL,
-and explicit schema versioning for schemaless JSON/document persistence:
+safety, rollback parity, parameterized data access, idempotent and non-locking
+DDL, and explicit schema versioning for schemaless JSON/document persistence:
   DBM01  Non-monotonic, duplicate, or unversioned migration filenames
   DBM02  Destructive zero-downtime-breaking DDL without governance annotation
   DBM03  Irreversible forward migration lacking paired down file or rollback SQL
@@ -234,9 +234,22 @@ _COL_DEF_HEAD_RE = re.compile(
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error carrying structured remediation metadata."""
+    """Signals an unrecoverable CLI or input error that exits with code 2.
+
+    Attributes:
+        code: A machine-readable error code describing the failure.
+        message: A human-readable explanation of the error.
+        instruction: A remediation action for correcting the input or command.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: A machine-readable error identifier.
+            message: A human-readable description of the failure.
+            instruction: A remediation instruction for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -245,7 +258,21 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic evolutionary database migration finding."""
+    """Represents one evolutionary database migration or data-access violation.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, from `DBM01` through `DBM06`.
+        wall: The verification category label for the finding.
+        path: The portable relative POSIX path of the audited file.
+        message: A human-readable description of the violation.
+        instruction: A concrete remediation step for resolving the violation.
+        span_start: Optional. The 1-based starting line number of the
+            violation, or `None` when not tied to a line span. Defaults to
+            `None`.
+        span_end: Optional. The 1-based ending line number of the violation,
+            or `None` when not tied to a line span. Defaults to `None`.
+    """
 
     severity: str
     code: str
@@ -257,7 +284,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the exact 6-key shared CLI JSON schema."""
+        """Converts the finding to the shared 6-key CLI JSON report mapping.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -270,7 +302,31 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class DbPolicy:
-    """Validated db_policy.json configuration."""
+    """Stores validated configuration loaded from `db_policy.json`.
+
+    Attributes:
+        path: The resolved filesystem path to the policy file, or `None` when
+            using default policy settings.
+        display_path: The portable relative POSIX path of the policy file, or
+            `None` when using defaults.
+        require_concurrent_index: Optional. True if `CREATE INDEX` statements
+            must use `CONCURRENTLY` unless annotated; false otherwise.
+            Defaults to `True`.
+        require_down_migration: Optional. True if forward migrations require a
+            paired down migration or rollback SQL; false otherwise. Defaults
+            to `True`.
+        latest_applied_version: Optional. The highest migration version
+            already applied in production, or `None` if unset. Defaults to
+            `None`.
+        applied_versions: Optional. A tuple of integer migration versions
+            recorded as applied, or `None` if unset. Defaults to `None`.
+        schemaless_columns: Optional. A frozenset of lowercase column names
+            tracked as schemaless JSON or document payloads. Defaults to an
+            empty frozenset.
+        schemaless_collections: Optional. A frozenset of lowercase collection
+            names tracked as schemaless document stores. Defaults to an empty
+            frozenset.
+    """
 
     path: pathlib.Path | None
     display_path: str | None
@@ -284,7 +340,18 @@ class DbPolicy:
 
 @dataclasses.dataclass(frozen=True)
 class SqlStatement:
-    """One top-level SQL statement with preserved line spans and annotations."""
+    """Stores one top-level SQL statement with its source line span and comments.
+
+    Attributes:
+        masked_sql: The SQL statement text with comments and string literals
+            replaced by spaces while preserving newlines.
+        stmt_start: The 1-based starting line number of the statement.
+        stmt_end: The 1-based ending line number of the statement.
+        attached_comments: A tuple of `--` comments directly preceding or
+            inline with the statement.
+        header_comments: A tuple of file-level header `--` comments applicable
+            to all statements in the migration file.
+    """
 
     masked_sql: str
     stmt_start: int
@@ -3079,7 +3146,24 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all DBM01-DBM06 checks and returns (exit_code, report)."""
+    """Audits SQL migrations and Python data-access files for DBM01-DBM06 rules.
+
+    Args:
+        args: A parsed CLI namespace containing `path`, `migrations_dir`,
+            `policy`, `diff_only`, `base_ref`, `changed_files`, and `strict`.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        error-level findings exist and `1` otherwise, and `report` is a JSON-
+        serializable dictionary of audit results.
+
+    Raises:
+        FatalCliError: If the target path, migrations directory, policy file,
+            or diff scope is missing, unreadable, invalid, or escapes the
+            audited root via a symlink.
+        RecursionError: If an input file exceeds Python's maximum nesting
+            depth during parsing or analysis.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists() and not target_raw.is_symlink():
         raise FatalCliError(
@@ -3343,7 +3427,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_db_migrations."""
+    """Runs the database migration audit CLI and prints the report.
+
+    Args:
+        argv: Optional. The sequence of CLI argument strings to parse.
+            Defaults to `None`, which reads from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` if all checks pass, `1` if any error-level
+        finding is reported, or `2` if a fatal CLI, input, or nesting error
+        occurs.
+
+    Raises:
+        SystemExit: If argument parsing fails or `--help` is requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)
