@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only mechanical validator for Spec-Driven Design (SDD) documents & suites.
+"""Validates Spec-Driven Design (SDD) documents and suites against rules SDD01 through SDD11.
 
-Enforces rules SDD01-SDD11 across standalone SDD specs and variable-topology
-multi-wave / multi-spec suites (arbitrary 1..N waves x 1..M_i specs per wave)
-plus Parallelism & Disjoint-Slice Execution Plans.
+Enforces rules SDD01 through SDD11 across standalone SDD specifications,
+variable-topology multi-wave suites, and parallelism and disjoint-slice
+execution plans.
 """
 
 from __future__ import annotations
@@ -163,12 +163,28 @@ ALLOWED_PUBLIC_EMAIL_PREFIXES = frozenset({
 
 @dataclass(frozen=True)
 class Finding:
+    """Represents a single Spec-Driven Design validation finding.
+
+    Attributes:
+        severity: The finding severity, either `"ERROR"` or `"WARNING"`.
+        code: The rule identifier, such as `"SDD01"`.
+        path: The relative display path of the document that triggered the
+            finding.
+        message: The human-readable description of the validation violation.
+    """
+
     severity: Severity
     code: str
     path: str
     message: str
 
     def to_dict(self) -> dict[str, str]:
+        """Converts the finding into a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary mapping `severity`, `code`, `path`, and `message` to
+            their string values.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -179,6 +195,17 @@ class Finding:
 
 @dataclass(frozen=True)
 class Section:
+    """Represents a parsed Markdown heading section.
+
+    Attributes:
+        level: The heading level (2 for H2, 3 for H3).
+        title: The heading text with leading hashes stripped.
+        start_line: The 1-based line number of the heading in the source
+            document.
+        body: The section body text between this heading and the next heading
+            of equal or higher level.
+    """
+
     level: int
     title: str
     start_line: int
@@ -203,6 +230,14 @@ def _update_fence_state(line: str, fence_char: str, fence_len: int) -> tuple[boo
 
 
 def strip_fenced_blocks(text: str) -> str:
+    """Strips CommonMark fenced code blocks from Markdown text.
+
+    Args:
+        text: The raw Markdown document text.
+
+    Returns:
+        The Markdown text with fenced code blocks removed.
+    """
     out: list[str] = []
     fence_char = ""
     fence_len = 0
@@ -216,7 +251,14 @@ def strip_fenced_blocks(text: str) -> str:
 
 
 def parse_sections(text: str) -> list[Section]:
-    """Parse Markdown H2/H3 sections while ignoring headings inside fenced blocks."""
+    """Parses Markdown H2 and H3 sections while ignoring headings inside fenced blocks.
+
+    Args:
+        text: The raw Markdown document text.
+
+    Returns:
+        A list of parsed sections in document order.
+    """
     lines = text.splitlines()
     headings: list[tuple[int, int, str]] = []
     fence_char = ""
@@ -242,6 +284,17 @@ def parse_sections(text: str) -> list[Section]:
 
 
 def classify_doc(path: Path, text: str, override: str) -> DocType:
+    """Classifies a Markdown document as a spec, master plan, or parallel execution plan.
+
+    Args:
+        path: The path to the Markdown file.
+        text: The raw Markdown document text.
+        override: The explicit document type override (`"spec"`, `"master"`,
+            `"parallel"`, or `"auto"` for automatic detection).
+
+    Returns:
+        The resolved document type: `"spec"`, `"master"`, or `"parallel"`.
+    """
     if override in ("spec", "master", "parallel"):
         return override  # type: ignore[return-value]
     h2 = [s for s in parse_sections(text) if s.level == 2]
@@ -267,6 +320,17 @@ def classify_doc(path: Path, text: str, override: str) -> DocType:
 
 
 def has_markdown_table(text: str, min_data_rows: int = 1) -> bool:
+    """Checks whether the Markdown text contains a table with enough data rows.
+
+    Args:
+        text: The Markdown text to inspect.
+        min_data_rows: Optional. The minimum number of data rows required below
+            the table separator row. Defaults to 1.
+
+    Returns:
+        True if a Markdown table with at least `min_data_rows` data rows is
+        present; false otherwise.
+    """
     lines = [ln.strip() for ln in strip_fenced_blocks(text).splitlines()]
     i = 0
     while i + 2 <= len(lines):
@@ -290,6 +354,15 @@ def has_markdown_table(text: str, min_data_rows: int = 1) -> bool:
 
 
 def match_canonical_sections(h2_sections: list[Section]) -> dict[int, Section]:
+    """Matches H2 sections to the ten canonical SDD section numbers.
+
+    Args:
+        h2_sections: A list of level-2 Markdown sections.
+
+    Returns:
+        A mapping from canonical section numbers (1 through 10) to their
+        matched sections.
+    """
     matched: dict[int, Section] = {}
     for sec in h2_sections:
         clean_title = re.sub(r"^\d+\.\s*", "", sec.title).strip()
@@ -308,6 +381,16 @@ def check_spec_structure_and_logic(
     sections: list[Section],
     findings: list[Finding],
 ) -> None:
+    """Validates canonical sections, UI states, logic rules, and blind-critic gates on a spec.
+
+    Appends any SDD01, SDD02, SDD03, SDD04, or SDD06 findings to `findings`.
+
+    Args:
+        rel: The relative display path of the specification document.
+        text: The raw Markdown text of the specification document.
+        sections: A list of parsed H2 and H3 sections from the document.
+        findings: A mutable list to which validation findings are appended.
+    """
     h2 = [s for s in sections if s.level == 2]
     matched = match_canonical_sections(h2)
 
@@ -623,6 +706,19 @@ def check_repo_path_grounding(
     repo_root: Path,
     findings: list[Finding],
 ) -> None:
+    """Validates that repository file paths cited in the header and Section 1 exist on disk.
+
+    Appends an SDD05 finding to `findings` for each ungrounded path that is not
+    marked as net-new.
+
+    Args:
+        rel: The relative display path of the specification document.
+        text: The raw Markdown text of the specification document.
+        sections: A list of parsed H2 and H3 sections from the document.
+        repo_root: The root directory of the target repository used to verify
+            cited file paths.
+        findings: A mutable list to which validation findings are appended.
+    """
     h2 = [s for s in sections if s.level == 2]
     matched = match_canonical_sections(h2)
     sec1 = matched.get(1)
@@ -669,7 +765,19 @@ def check_command_and_glob_traps(
     repo_root: Path | None,
     findings: list[Finding],
 ) -> None:
-    """SDD11: Catch empirical verification command and Git pathspec traps."""
+    """Validates verification commands and Git pathspec globs against known traps (SDD11).
+
+    Appends an SDD11 finding to `findings` for invalid `uv run` flags or
+    `git ls-files` globs that skip direct child files.
+
+    Args:
+        rel: The relative display path of the document.
+        text: The raw Markdown text of the document.
+        repo_root: The repository root path used to check for direct child
+            files under globbed directories, or `None` to flag ungrounded globs
+            unconditionally.
+        findings: A mutable list to which validation findings are appended.
+    """
     seen: set[str] = set()
     raw_lines = text.splitlines()
     for idx, line in enumerate(raw_lines):
@@ -897,6 +1005,18 @@ def check_parallel_plan(
     sections: list[Section],
     findings: list[Finding],
 ) -> None:
+    """Validates concurrent write-lane disjointness and hot-file serialization in a parallel plan.
+
+    Appends SDD07 findings for overlapping concurrent write paths or missing
+    multi-lane tables, and SDD08 findings for a missing hot-file serialization
+    section.
+
+    Args:
+        rel: The relative display path of the parallel execution plan.
+        text: The raw Markdown text of the parallel execution plan.
+        sections: A list of parsed H2 and H3 sections from the document.
+        findings: A mutable list to which validation findings are appended.
+    """
     # SDD07: Disjoint write-lane overlap detection per concurrent leaf phase
     has_h3_phases = any(
         s.level == 3 and re.search(r"\b(?:phase|burst|wave|track|lane)\b", s.title, re.IGNORECASE)
@@ -1014,6 +1134,16 @@ def check_links_and_suite_index(
     files: list[tuple[Path, str, DocType, str]],
     findings: list[Finding],
 ) -> None:
+    """Validates relative Markdown links and master-plan coverage of sibling specs (SDD09).
+
+    Appends SDD09 findings to `findings` for broken relative links and for
+    specification files not linked from a suite's master plan.
+
+    Args:
+        files: A list of `(path, relative_path, doc_type, text)` tuples for all
+            documents in the target suite.
+        findings: A mutable list to which validation findings are appended.
+    """
     # SDD09: Relative Markdown link integrity across all documents
     linked_from_master: set[Path] = set()
     master_docs: list[tuple[Path, str]] = []
@@ -1070,6 +1200,19 @@ def check_hygiene_and_public_leaks(
     public_repo: bool,
     findings: list[Finding],
 ) -> None:
+    """Validates document text for hardcoded secrets and public-repository leaks (SDD10).
+
+    Appends SDD10 findings to `findings` when credential patterns or restricted
+    public-repository identifiers are detected.
+
+    Args:
+        rel: The relative display path of the document.
+        text: The raw Markdown text of the document.
+        public_repo: If true, checks for internal tracker IDs, private
+            hostnames, hardcoded home paths, and non-example emails in addition
+            to secrets. If false, checks only credential and secret patterns.
+        findings: A mutable list to which validation findings are appended.
+    """
     # SDD10: Secrets always blocked; internal IDs/links/hosts/home paths blocked under --public-repo
     for name, pat in SECRET_PATTERNS:
         if pat.search(text):
@@ -1097,6 +1240,19 @@ def check_hygiene_and_public_leaks(
 
 
 def collect_markdown_files(target: Path, doc_type_override: str) -> list[tuple[Path, str, DocType, str]]:
+    """Collects and classifies Markdown files from a target file or directory.
+
+    Skips hidden subdirectories when scanning a directory recursively.
+
+    Args:
+        target: The path to a single Markdown file or a suite directory.
+        doc_type_override: The explicit document type override (`"spec"`,
+            `"master"`, `"parallel"`, or `"auto"` for automatic detection).
+
+    Returns:
+        A list of tuples containing each file's path, relative display path,
+        classified document type, and UTF-8 text content.
+    """
     out: list[tuple[Path, str, DocType, str]] = []
     if target.is_file():
         text = target.read_text(encoding="utf-8", errors="replace")
@@ -1121,6 +1277,24 @@ def validate_target(
     strict: bool = False,
     public_repo: bool = False,
 ) -> dict[str, object]:
+    """Validates a single SDD document or suite directory and aggregates all findings.
+
+    Args:
+        target_path: The path to a single SDD Markdown file or a suite
+            directory.
+        repo_root: Optional. The target repository root path used for file-path
+            and glob grounding checks. Defaults to None.
+        doc_type: Optional. The document type override (`"auto"`, `"spec"`,
+            `"master"`, or `"parallel"`). Defaults to `"auto"`.
+        strict: Optional. If true, treats warning findings as gate failures. If
+            false, fails the gate only on error findings. Defaults to False.
+        public_repo: Optional. If true, enforces public-repository leak hygiene
+            checks. If false, checks only secret patterns. Defaults to False.
+
+    Returns:
+        A report dictionary containing validation settings, checked documents,
+        pass status, error and warning counts, and serialized findings.
+    """
     files = collect_markdown_files(target_path, doc_type)
     findings: list[Finding] = []
     doc_summary: list[dict[str, str]] = []
@@ -1161,6 +1335,17 @@ def validate_target(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs the SDD specification validator CLI and prints the report.
+
+    Args:
+        argv: Optional. A list of command-line arguments to parse. Defaults to
+            None, which reads arguments from `sys.argv`.
+
+    Returns:
+        The process exit code: 0 when validation passes, 1 when findings fail
+        the gate, or 2 when the target path or repository directory does not
+        exist.
+    """
     parser = argparse.ArgumentParser(
         prog="check_sdd_spec.py",
         description="Read-only pre-development mechanical validator for SDD specs and multi-spec suites.",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only gate checking Atomic Commit invariants and Conventional Commits v1.0.0."""
+"""Validates Git commits against atomic commit invariants and Conventional Commits v1.0.0."""
 
 import sys
 
@@ -258,6 +258,27 @@ def analyze_commit(
     public_repo: bool,
     strict: bool,
 ) -> dict[str, object]:
+    """Analyzes a commit message and diff statistics against atomic and Conventional Commits rules.
+
+    Args:
+        sha: The short or full commit SHA, or a mode label such as `"staged"`.
+        message: The full commit message text, including subject and body.
+        file_stats: A mapping of file paths to `(insertions, deletions)` line
+            counts.
+        nows_stats: A mapping of file paths to whitespace-ignored
+            `(insertions, deletions)` line counts.
+        file_heads: A mapping of file paths to the leading lines of each file
+            used for generated-file detection.
+        public_repo: If true, checks the commit message for internal
+            identifiers and private email leaks. If false, skips
+            public-repository leak checks.
+        strict: If true, promotes warning findings to error severity. If false,
+            preserves default finding severities.
+
+    Returns:
+        A report dictionary containing the commit SHA, subject, pass status,
+        error and warning counts, file metrics, and findings list.
+    """
     subject, rest_lines = _split_message(message)
     findings: list[dict[str, str]] = []
 
@@ -588,6 +609,17 @@ def _render_text(report: dict[str, object]) -> str:
 
 
 def main() -> int:
+    """Runs the atomic and Conventional Commits CLI gate and prints the report.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when errors are found,
+        or 2 when required CLI arguments are missing or a range has no
+        non-merge commits.
+
+    Raises:
+        RuntimeError: If a Git subprocess command exits with a non-zero status.
+        OSError: If a specified commit message file cannot be read.
+    """
     parser = argparse.ArgumentParser(
         description="Read-only Atomic & Conventional Commits mechanical gate."
     )
