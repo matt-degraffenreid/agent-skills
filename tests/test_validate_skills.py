@@ -30,42 +30,54 @@ sys.dont_write_bytecode = True
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 _VALIDATOR = _REPO_ROOT / 'scripts' / 'validate_skills.py'
-_DOMAINS: tuple[str, ...] = (
-    'engineering',
-    'agent-architecture',
-    'autonomous-sdlc',
-    'product-and-craft',
+_COLLECTIONS: tuple[str, ...] = (
+    'engineering-skills',
+    'agent-architecture-skills',
+    'autonomous-sdlc-skills',
+    'product-and-craft-skills',
 )
 
 
 def _create_minimal_repo(repo: pathlib.Path) -> pathlib.Path:
-    """Creates a minimal valid repository tree with all 4 domains."""
+    """Creates a minimal valid repository tree with all 4 collections."""
     (repo / '.claude-plugin').mkdir(parents=True, exist_ok=True)
     plugins = []
-    for dom in _DOMAINS:
-        (repo / dom / 'skills').mkdir(parents=True, exist_ok=True)
-        (repo / dom / '.claude-plugin').mkdir(parents=True, exist_ok=True)
-        (repo / dom / '.claude-plugin' / 'plugin.json').write_text(
-            json.dumps(
-                {
-                    'name': f'{dom}-skills',
-                    'version': '1.0.0',
-                    'description': f'Skills for {dom}.',
-                }
-            ),
+    for idx, col in enumerate(_COLLECTIONS):
+        pdir = repo / 'plugins' / col
+        (pdir / '.claude-plugin').mkdir(parents=True, exist_ok=True)
+        (pdir / '.codex-plugin').mkdir(parents=True, exist_ok=True)
+        (pdir / 'skills').mkdir(parents=True, exist_ok=True)
+        manifest = {
+            'name': col,
+            'version': '1.0.0',
+            'description': f'Skills for {col}.',
+        }
+        (pdir / 'plugin.json').write_text(
+            json.dumps(manifest), encoding='utf-8'
+        )
+        (pdir / '.claude-plugin' / 'plugin.json').write_text(
+            json.dumps(manifest), encoding='utf-8'
+        )
+        (pdir / '.codex-plugin' / 'plugin.json').write_text(
+            json.dumps({**manifest, 'skills': './skills/'}), encoding='utf-8'
+        )
+        (pdir / 'README.md').write_text(
+            f'# {col}\n\nValid plugin readme.\n',
             encoding='utf-8',
         )
-        (repo / dom / 'README.md').write_text(
-            f'# {dom}\n\nValid domain readme.\n',
-            encoding='utf-8',
-        )
-        plugins.append({'name': f'{dom}-skills', 'source': f'./{dom}'})
+        skills = ['./demo-skill'] if idx == 0 else []
+        plugins.append({
+            'name': col,
+            'source': './',
+            'strict': False,
+            'skills': skills,
+        })
 
     (repo / '.claude-plugin' / 'marketplace.json').write_text(
         json.dumps(
             {
                 'name': 'agent-skills',
-                'version': '1.0.0',
+                'metadata': {'version': '1.0.0'},
                 'plugins': plugins,
             }
         ),
@@ -80,7 +92,7 @@ def _create_minimal_repo(repo: pathlib.Path) -> pathlib.Path:
         '# Agent Skills\n\nSee [guide](./docs/guide.md).\n',
         encoding='utf-8',
     )
-    skill_dir = repo / 'engineering' / 'skills' / 'demo-skill'
+    skill_dir = repo / 'demo-skill'
     (skill_dir / 'references').mkdir(parents=True, exist_ok=True)
     (skill_dir / 'references' / 'notes.md').write_text(
         '# Notes\n',
@@ -177,7 +189,13 @@ class ValidateSkillsRegressionTest(unittest.TestCase):
             _create_minimal_repo(repo)
             mkt = repo / '.claude-plugin' / 'marketplace.json'
             valid_mkt = mkt.read_text(encoding='utf-8')
-            plg = repo / 'engineering' / '.claude-plugin' / 'plugin.json'
+            plg = (
+                repo
+                / 'plugins'
+                / 'engineering-skills'
+                / '.claude-plugin'
+                / 'plugin.json'
+            )
             valid_plg = plg.read_text(encoding='utf-8')
 
             # Red 1: non-UTF-8 marketplace.json (JSON + text modes)
@@ -259,7 +277,7 @@ class ValidateSkillsRegressionTest(unittest.TestCase):
             self.assertIn('dangling.md', fs_paths)
             self.assertIn('broken.png', fs_paths)
             self.assertIn(
-                'engineering/skills/demo-skill/orphan_link.md',
+                'demo-skill/orphan_link.md',
                 fs_paths,
             )
 
@@ -309,7 +327,7 @@ class ValidateSkillsRegressionTest(unittest.TestCase):
 
             # Red 2: SKILL.md link staying in repo but escaping skill dir
             skill_md.write_text(
-                orig_skill + '\n[root](../../../README.md)\n',
+                orig_skill + '\n[root](../README.md)\n',
                 encoding='utf-8',
             )
             proc_sk, data_sk = _run_validator(repo, as_json=True)
