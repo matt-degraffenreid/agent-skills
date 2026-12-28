@@ -1,0 +1,56 @@
+{
+  "_comment": "Store metadata for generated plugins. Names, versions, descriptions, and skill lists live in .claude-plugin/marketplace.json. Limits checked by generate_plugins.py: displayName and shortDescription <= 30 chars, 3 prompts <= 128 chars each.",
+  "plugins": {
+    "agent-skills": {
+      "displayName": "Agent Skills",
+      "shortDescription": "Engineering & AI agent skills",
+      "category": "Developer Tools",
+      "detail": "47 portable skills and 27 pure-stdlib Python CLI verification gates covering Spec-Driven Design, adversarial TDD and code review, evolutionary architecture, agent harness engineering, durable execution, autonomous SDLC pipelines, and product/documentation craft.",
+      "prompts": [
+        "Draft a 10-section Spec-Driven Design specification and validate it before coding.",
+        "Audit this pull request diff for P0/P1 defects, edge cases, and contract drift.",
+        "Decompose my staged changes into atomic Conventional Commits and verify them."
+      ]
+    },
+    "engineering-skills": {
+      "displayName": "Engineering & SDD Skills",
+      "shortDescription": "SDD, TDD, architecture & QA",
+      "category": "Developer Tools",
+      "prompts": [
+        "Interrogate this feature spec and build a Red-before-Green TDD implementation plan.",
+        "Audit this legacy module for seams and write hermetic characterization tests.",
+        "Check our database migrations for Expand-Contract DDL safety and rollback parity."
+      ]
+    },
+    "agent-architecture-skills": {
+      "displayName": "Agent Architecture Skills",
+      "shortDescription": "Harnesses, memory & security",
+      "category": "Developer Tools",
+      "prompts": [
+        "Decide whether this capability belongs in a tool, a skill, or a sub-agent.",
+        "Audit this repository's coding agent harness for feedforward guides and sensors.",
+        "Review our multi-agent workflow for WAL replay safety and working-memory budgets."
+      ]
+    },
+    "autonomous-sdlc-skills": {
+      "displayName": "Autonomous SDLC Skills",
+      "shortDescription": "Multi-stage delivery pipeline",
+      "category": "Developer Tools",
+      "prompts": [
+        "Run Stage 1 intake triage on this request and synthesize a decisive PRD.",
+        "Shard this technical design document into an atomic, disjoint tickets.toml DAG.",
+        "Audit the pipeline postmortem telemetry and route recurring bounces to the right layer."
+      ]
+    },
+    "product-and-craft-skills": {
+      "displayName": "Product, UX & Docs Skills",
+      "shortDescription": "UX laws, docs & tool eval",
+      "category": "Productivity",
+      "prompts": [
+        "Audit this interface against the Laws of UX and Material 3 accessibility rules.",
+        "Evaluate whether we should build this tool in-house or adopt an existing library.",
+        "Audit our developer documentation for style, clarity, and inclusive terminology."
+      ]
+    }
+  }
+}
