@@ -264,8 +264,9 @@ After you edit any skill or manifest, regenerate the mirrors and run the full va
 
 ## Further reading
 
-Use the following documents for contribution rules, security reporting, and licensing:
+Use the following documents for release history, contribution rules, security reporting, and licensing:
 
+- [Changelog](./CHANGELOG.md) for release notes and migration steps
 - [Contributing guide](./CONTRIBUTING.md) for skill authoring rules and repository conventions
 - [Security policy](./SECURITY.md) for vulnerability reporting
 - [Apache-2.0 license](./LICENSE) for licensing terms
