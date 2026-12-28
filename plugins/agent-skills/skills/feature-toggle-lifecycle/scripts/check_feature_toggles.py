@@ -12,15 +12,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and manifest gate for feature toggle lifecycle (FTG01-FTG06).
+"""Audits Python ASTs and toggle manifests for feature-toggle lifecycle (FTG01-FTG06).
 
 Enforces feature-toggle lifecycle and governance rules:
-  FTG01  Expired, missing-owner, duplicate, or invalid-status toggle entry
-  FTG02  Unregistered or retired feature flag key referenced in source code
-  FTG03  Scattered raw env/SDK/global flag reads inside domain logic modules
-  FTG04  Combinatorial nested feature-flag conditionals or >=3-flag `if` test
-  FTG05  Active release/experiment toggle missing dual-state (ON+OFF) tests
-  FTG06  Misclassified long-lived toggle, inverted dates, or unsafe default
+  FTG01  Expired, missing-owner, duplicate, or invalid-status toggle entry.
+  FTG02  Unregistered or retired feature flag key referenced in source code.
+  FTG03  Scattered raw env/SDK/global flag reads inside domain logic modules.
+  FTG04  Combinatorial nested feature-flag conditionals or >=3-flag `if` test.
+  FTG05  Active release/experiment toggle missing dual-state (ON+OFF) tests.
+  FTG06  Misclassified long-lived toggle, inverted dates, or unsafe default.
 
 Typical usage example:
 
@@ -223,9 +223,22 @@ WIN_ABS_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Signals a fail-closed exit-2 operational, manifest, or git error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -234,7 +247,21 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic feature-toggle audit finding."""
+    """Represents a single deterministic feature-toggle audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `FTG01` through `FTG06`.
+        wall: The toggle-governance category associated with the finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the finding
+            in the source file. Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding in
+            the source file. Defaults to None.
+    """
 
     severity: str
     code: str
@@ -246,7 +273,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the six-key JSON report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -259,7 +291,17 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ToggleManifest:
-    """Loaded toggles.json manifest and structural config."""
+    """Holds a structurally validated `toggles.json` manifest.
+
+    Attributes:
+        path: The resolved filesystem path to the manifest file.
+        display_path: The portable relative POSIX display path to the manifest.
+        toggles: The toggle definition dictionaries declared in the manifest.
+        router_paths: The configured relative path prefixes or globs exempted
+            as toggle router modules.
+        domain_paths: The configured relative path prefixes or globs treated as
+            domain logic modules.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -270,7 +312,14 @@ class ToggleManifest:
 
 @dataclasses.dataclass(frozen=True)
 class ToggleRegistryIndex:
-    """Indexed registry lookup derived from toggles.json."""
+    """Indexes registered and retired toggle keys from `toggles.json`.
+
+    Attributes:
+        known_keys: The set of all non-empty toggle keys declared in the
+            manifest.
+        retired_keys: The subset of declared toggle keys whose status is
+            `retired`.
+    """
 
     known_keys: frozenset[str]
     retired_keys: frozenset[str]
@@ -3222,7 +3271,25 @@ def _resolve_cli_secondary_path(
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all FTG01-FTG06 checks and returns (exit_code, report)."""
+    """Audits feature-toggle manifests and Python modules against FTG01-FTG06.
+
+    Args:
+        args: The parsed command-line options namespace specifying the target
+            path, optional manifest and test paths, reference date, diff scope,
+            and strictness flags.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is 0 when no errors
+        are found or 1 otherwise, and `report` is the structured audit summary
+        dictionary.
+
+    Raises:
+        FatalCliError: If the target path, manifest, test directory, reference
+            date, git diff state, or Python source file is missing, unreadable,
+            or invalid.
+        RecursionError: If a Python source file exceeds the AST parser nesting
+            limit.
+    """
     if args.today is not None:
         today = _parse_strict_iso_date(args.today)
         if today is None:
@@ -3395,7 +3462,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_feature_toggles."""
+    """Runs the feature-toggle lifecycle audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or parsing error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

@@ -12,19 +12,19 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and catalog gate for event-driven, CQRS, and bitemporal bounds.
+"""Audits Python ASTs and catalogs for event-driven, CQRS, and bitemporal bounds.
 
 Enforces rules EVT01-EVT06 covering event envelope metadata and schema versions,
 past-tense immutable domain events, Command-Query Responsibility Segregation,
 pure Event Sourcing projections/reducers, Event Notification vs. Event-Carried
 State Transfer (ECST) contract hygiene, and append-only bitemporal schemas:
 
-  EVT01  Event envelope missing required immutable metadata or schema_version
-  EVT02  Imperative command-verb event naming or mutable @dataclass *Event
-  EVT03  CQRS / CQS violation (query handler performing writes or emissions)
-  EVT04  Impure Event Sourcing projection/reducer (clock, randomness, or I/O)
-  EVT05  Conflated Event Notification vs. ECST contract in event catalog
-  EVT06  Bitemporal schema conflating actual/record time or allowing overwrite
+  EVT01  Event envelope missing required immutable metadata or schema_version.
+  EVT02  Imperative command-verb event naming or mutable @dataclass *Event.
+  EVT03  CQRS / CQS violation (query handler performing writes or emissions).
+  EVT04  Impure Event Sourcing projection/reducer (clock, randomness, or I/O).
+  EVT05  Conflated Event Notification vs. ECST contract in event catalog.
+  EVT06  Bitemporal schema conflating actual/record time or allowing overwrite.
 
 Typical usage example:
 
@@ -420,7 +420,22 @@ MUTATING_SQL_CLAUSE_RE = re.compile(
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic event-architecture finding."""
+    """Represents a single deterministic event-architecture finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `EVT01` through `EVT06`.
+        wall: The event-architecture invariant category associated with the
+            finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the finding
+            in the source file. Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding in
+            the source file. Defaults to None.
+    """
 
     severity: str
     code: str
@@ -432,7 +447,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the shared 6-key JSON report schema."""
+        """Converts the finding to the six-key JSON report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -444,9 +464,22 @@ class Finding:
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Signals a fail-closed exit-2 operational, catalog, or git error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -2987,7 +3020,23 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes EVT01-EVT06 checks and returns (exit_code, report)."""
+    """Audits event catalogs and Python modules against EVT01-EVT06.
+
+    Args:
+        args: The parsed command-line options namespace specifying the target
+            path, optional event catalog path, diff scope, and strictness flags.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is 0 when no errors
+        are found or 1 otherwise, and `report` is the structured audit summary
+        dictionary.
+
+    Raises:
+        FatalCliError: If the target path, event catalog, git diff state, or
+            Python source file is missing, unreadable, or invalid.
+        RecursionError: If a Python source file exceeds the AST parser nesting
+            limit.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists():
         raise FatalCliError(
@@ -3061,7 +3110,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_event_architecture."""
+    """Runs the event-architecture audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or parsing error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

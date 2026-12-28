@@ -12,9 +12,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST determinism gate for Python tests and simulation modules.
+"""Audits Python tests and simulation modules for determinism invariants.
 
-Enforces deterministic simulation and test-isolation invariants DST01-DST06:
+Enforces deterministic simulation and test-isolation rules DST01-DST06:
   DST01  Wall-clock time or blocking sleep coupling
   DST02  Unseeded global randomness (random.*, uuid4, os.urandom, secrets.*)
   DST03  Unisolated non-loopback network or external socket calls
@@ -223,7 +223,18 @@ DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """One deterministic test or simulation audit finding."""
+    """Represents one determinism violation detected in a Python module.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, from `DST01` through `DST06`.
+        wall: The verification category label for the finding.
+        path: The portable relative POSIX path of the audited file.
+        message: A human-readable description of the violation.
+        instruction: A concrete remediation step for resolving the violation.
+        span_start: The 1-based starting line number of the violating AST node.
+        span_end: The 1-based ending line number of the violating AST node.
+    """
 
     severity: str
     code: str
@@ -235,7 +246,12 @@ class Finding:
     span_end: int
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared CLI JSON schema."""
+        """Converts the finding to the shared CLI JSON report mapping.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -2165,7 +2181,22 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
-    """Executes the deterministic AST audit and returns (exit_code, report)."""
+    """Audits target Python files for determinism invariants and builds a report.
+
+    Args:
+        args: A parsed CLI namespace containing `path`, `diff_only`,
+            `base_ref`, `changed_files`, `simulation_mode`, and `strict`.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        error-level findings exist and `1` otherwise, and `report` is a JSON-
+        serializable dictionary of audit results.
+
+    Raises:
+        _RuntimeCliError: If the target path does not exist, git diff or
+            changed-file resolution fails, or a Python file cannot be read or
+            parsed.
+    """
     target = pathlib.Path(args.path).resolve()
     if not target.exists():
         raise _RuntimeCliError(
@@ -2254,7 +2285,19 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_test_determinism."""
+    """Runs the test determinism CLI and prints the audit report.
+
+    Args:
+        argv: Optional. The sequence of CLI argument strings to parse.
+            Defaults to `None`, which reads from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` if all checks pass, `1` if any error-level
+        finding is reported, or `2` if a runtime or CLI error occurs.
+
+    Raises:
+        SystemExit: If argument parsing fails or `--help` is requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

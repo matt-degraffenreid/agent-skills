@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
-"""Read-only preflight inspector and mechanical validator for SDD execution kickoff briefs.
+"""Inspects SDD suites for execution readiness and validates kickoff briefs against rules KOF01 through KOF13.
 
-Subcommands:
-  preflight <sdd-path> --repo <repo_root> [--json]
-      Deterministically inspects an SDD spec or multi-wave suite plus live Git
-      repository baseline, flagging readiness blockers, baseline SHA drift,
-      dirty-tree files, external/cloud/CI/soak prerequisites, and legacy
-      retirement scope.
-
-  validate <brief.md> [--suite <sdd-path>] [--repo <repo_root>] [--strict] [--public-repo] [--json]
-      Enforces kickoff brief contract gates KOF01-KOF13 and returns structured
-      findings with actionable remediation instructions.
+Provides two read-only CLI subcommands:
+  preflight: Inspects an SDD file or multi-wave suite plus an optional live Git
+      repository baseline for readiness blockers, baseline SHA drift, dirty
+      working-tree files, external prerequisites, and legacy retirement scope.
+  validate: Validates a kickoff brief against contract rules KOF01 through
+      KOF13 and emits structured findings with remediation instructions.
 """
 
 from __future__ import annotations
@@ -34,21 +30,21 @@ JsonValue: TypeAlias = JsonScalar | Sequence["JsonValue"] | Mapping[str, "JsonVa
 
 
 class ExecutionMode(str, Enum):
-    """Authorized mutation posture for the execution run."""
+    """Defines the authorized repository mutation posture for an execution run."""
 
     LIVE_EXECUTION_AUTHORIZED = "LIVE_EXECUTION_AUTHORIZED"
     READ_ONLY_AUDIT = "READ_ONLY_AUDIT"
 
 
 class AutonomyPolicy(str, Enum):
-    """Wave progression autonomy across serial sync gates."""
+    """Defines wave progression autonomy across serial synchronization gates."""
 
     CONTINUOUS_END_TO_END = "CONTINUOUS_END_TO_END"
     CHECKPOINT_AFTER_WAVE = "CHECKPOINT_AFTER_WAVE"
 
 
 class ExternalFallbackPolicy(str, Enum):
-    """Behavior when live cloud, remote VCS/CI, soak, or org-admin gates are required."""
+    """Defines fallback behavior when cloud, remote CI, soak, or admin gates are required."""
 
     LOCAL_OFFLINE_ONLY = "LOCAL_OFFLINE_ONLY"
     LIVE_WITH_LOCAL_FALLBACK = "LIVE_WITH_LOCAL_FALLBACK"
@@ -56,14 +52,15 @@ class ExternalFallbackPolicy(str, Enum):
 
 
 class VcsMutationPolicy(str, Enum):
-    """Allowed local/remote VCS mutation boundary during execution.
+    """Defines the allowed local and remote version-control mutation boundary during execution.
 
-    Select exactly one policy:
-      - LOCAL_ATOMIC_COMMITS_NO_PUSH: Incremental local atomic commits; strictly
-        forbids remote pushes and remote CL/PR auto-submission.
-      - LOCAL_UNCOMMITTED_DIFF: Apply edits locally without committing or pushing.
-      - AUTHORIZED_REMOTE_SUBMIT: Explicitly authorizes remote CL/PR submission
-        for named targets while stating any local-only repository guardrails.
+    Valid values:
+      - LOCAL_ATOMIC_COMMITS_NO_PUSH: Allows incremental local atomic commits
+        while forbidding remote pushes and remote PR auto-submission.
+      - LOCAL_UNCOMMITTED_DIFF: Applies edits locally without committing or
+        pushing.
+      - AUTHORIZED_REMOTE_SUBMIT: Authorizes remote PR or change submission for
+        named targets while preserving local-only repository guardrails.
     """
 
     LOCAL_ATOMIC_COMMITS_NO_PUSH = "LOCAL_ATOMIC_COMMITS_NO_PUSH"
@@ -72,7 +69,7 @@ class VcsMutationPolicy(str, Enum):
 
 
 class DocsDisposition(str, Enum):
-    """Post-implementation documentation, ADR, and repository guide handling."""
+    """Defines how post-implementation documentation and repository guides are handled."""
 
     UPDATE_AS_SPECIFIED = "UPDATE_AS_SPECIFIED"
     GENERATE_POST_CUTOVER = "GENERATE_POST_CUTOVER"
@@ -80,7 +77,7 @@ class DocsDisposition(str, Enum):
 
 
 class Severity(str, Enum):
-    """Diagnostic finding severity."""
+    """Defines the severity level of a kickoff validation finding."""
 
     ERROR = "ERROR"
     WARNING = "WARNING"
@@ -97,6 +94,17 @@ WallId: TypeAlias = Literal[
 
 @dataclass(frozen=True)
 class Finding:
+    """Represents a single kickoff brief validation finding.
+
+    Attributes:
+        severity: The finding severity level.
+        code: The kickoff rule identifier, such as `"KOF01"`.
+        wall: The architecture governance wall category for the rule.
+        message: The human-readable description of the violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+    """
+
     severity: Severity
     code: str
     wall: WallId
@@ -104,6 +112,12 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, JsonValue]:
+        """Converts the finding into a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary mapping `severity`, `code`, `wall`, `message`, and
+            `instruction` to their string values.
+        """
         return {
             "severity": self.severity.value,
             "code": self.code,
@@ -357,6 +371,14 @@ def _update_fence_state(line: str, fence_char: str, fence_len: int) -> tuple[boo
 
 
 def strip_fenced_blocks(text: str) -> str:
+    """Strips CommonMark fenced code blocks from Markdown text.
+
+    Args:
+        text: The raw Markdown document text.
+
+    Returns:
+        The Markdown text with fenced code blocks removed.
+    """
     out: list[str] = []
     fence_char = ""
     fence_len = 0
@@ -533,7 +555,19 @@ def _probe_repo(repo: Path) -> dict[str, JsonValue]:
 
 
 def run_preflight(sdd_path: Path, repo: Path | None) -> dict[str, JsonValue]:
-    """Deterministically inspect an SDD file or suite directory and optional live repo."""
+    """Inspects an SDD file or suite directory and optional repository baseline for execution readiness.
+
+    Args:
+        sdd_path: The path to a standalone SDD Markdown file or a suite
+            directory.
+        repo: The target repository root path for live Git baseline probing, or
+            `None` to skip repository inspection.
+
+    Returns:
+        A structured preflight report dictionary describing suite topology,
+        document inventory, readiness blockers, execution structure, external
+        dependencies, Git baseline status, and valid policy enum values.
+    """
     if not sdd_path.exists():
         return {
             "ok": False,
@@ -772,7 +806,24 @@ def validate_brief(
     strict: bool = False,
     public_repo: bool = False,
 ) -> dict[str, JsonValue]:
-    """Validate an execution kickoff brief against rules KOF01-KOF13."""
+    """Validates an execution kickoff brief against rules KOF01 through KOF13.
+
+    Args:
+        brief_path: The path to the kickoff brief Markdown file.
+        suite_path: Optional. The path to the SDD file or suite directory used
+            for cross-verification. Defaults to None.
+        repo_path: Optional. The target repository root path used for live HEAD
+            SHA parity checks. Defaults to None.
+        strict: Optional. If true, fails the gate on warnings as well as
+            errors. If false, fails the gate only on errors. Defaults to False.
+        public_repo: Optional. If true, enforces public-repository leak
+            sanitization checks. If false, runs public-repository checks only
+            when detected in the brief or suite. Defaults to False.
+
+    Returns:
+        A structured validation report dictionary containing pass status, error
+        and warning counts, document metrics, and serialized findings.
+    """
     if not brief_path.is_file():
         is_dir = brief_path.is_dir()
         err_code = "BRIEF_IS_DIRECTORY" if is_dir else "BRIEF_NOT_FOUND"
@@ -1682,6 +1733,17 @@ def _render_preflight_text(res: dict[str, JsonValue]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs the SDD execution kickoff CLI for preflight inspection or brief validation.
+
+    Args:
+        argv: Optional. A list of command-line arguments to parse. Defaults to
+            None, which reads arguments from `sys.argv`.
+
+    Returns:
+        The process exit code: 0 when ready or valid, 1 when readiness blockers
+        or validation failures occur, or 2 when paths are invalid or a
+        subcommand fails fatally.
+    """
     parser = argparse.ArgumentParser(
         prog="sdd_kickoff_tool.py",
         description=(

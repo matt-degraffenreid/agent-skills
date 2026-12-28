@@ -12,17 +12,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and manifest gate for domain-oriented observability (OBS01-OBS06).
+"""Audits Python ASTs and manifests for domain-oriented observability (OBS01-OBS06).
 
 Enforces Domain Probe isolation, structured logging hygiene, PII/credential
 redaction, bounded metric label cardinality, probe test coverage, and safe
 synthetic production monitoring contracts:
-  OBS01  Raw print() or vendor telemetry SDK imports inside domain modules
-  OBS02  Unstructured string interpolation in logging calls
-  OBS03  Sensitive PII or secret fields emitted in log/metric/probe payloads
-  OBS04  High-cardinality dynamic keys passed as metric labels/tags
-  OBS05  Domain Probe manifest mismatch or concrete probe untested in suite
-  OBS06  Unsafe synthetic/canary/health check (timeout, isolation, or verdict)
+  OBS01  Raw print() or vendor telemetry SDK imports inside domain modules.
+  OBS02  Unstructured string interpolation in logging calls.
+  OBS03  Sensitive PII or secret fields emitted in log/metric/probe payloads.
+  OBS04  High-cardinality dynamic keys passed as metric labels/tags.
+  OBS05  Domain Probe manifest mismatch or concrete probe untested in suite.
+  OBS06  Unsafe synthetic/canary/health check (timeout, isolation, or verdict).
 
 Typical usage example:
 
@@ -417,9 +417,22 @@ _TRY_NODE_TYPES: tuple[type[ast.AST], ...] = (
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 operational, schema, or git error."""
+    """Signals a fail-closed exit-2 operational, schema, or git error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -428,7 +441,21 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic domain-observability audit finding."""
+    """Represents a single deterministic domain-observability audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `OBS01` through `OBS06`.
+        wall: The observability invariant category associated with the finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the finding
+            in the source file. Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding in
+            the source file. Defaults to None.
+    """
 
     severity: str
     code: str
@@ -440,7 +467,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the six-key JSON report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -453,7 +485,20 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ObservabilityManifest:
-    """Parsed observability.json container after structural Exit-2 validation."""
+    """Holds a structurally validated `observability.json` manifest.
+
+    Attributes:
+        path: The resolved filesystem path to the manifest file.
+        display_path: The portable relative POSIX display path to the manifest.
+        domain_paths: The configured relative path prefixes or globs treated as
+            domain modules.
+        probe_adapter_paths: The configured relative path prefixes or globs
+            exempted as Domain Probe adapter modules.
+        probes: The validated Domain Probe contract entries declared in the
+            manifest.
+        synthetic_checks: The validated synthetic monitoring check entries
+            declared in the manifest.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -3668,7 +3713,24 @@ def _resolve_explicit_tests(
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all OBS01-OBS06 checks and returns (exit_code, report)."""
+    """Audits observability manifests and Python modules against OBS01-OBS06.
+
+    Args:
+        args: The parsed command-line options namespace specifying the target
+            path, optional manifest and test paths, diff scope, and strictness
+            flags.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is 0 when no errors
+        are found or 1 otherwise, and `report` is the structured audit summary
+        dictionary.
+
+    Raises:
+        FatalCliError: If the target path, manifest, test suite path, git diff
+            state, or Python source file is missing, unreadable, or invalid.
+        RecursionError: If a Python source file exceeds the AST parser nesting
+            limit.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists() and not target_raw.is_symlink():
         raise FatalCliError(
@@ -3858,7 +3920,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_domain_observability."""
+    """Runs the domain-observability audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or parsing error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

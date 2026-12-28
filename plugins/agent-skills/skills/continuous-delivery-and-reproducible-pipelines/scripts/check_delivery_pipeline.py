@@ -12,10 +12,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only pipeline and manifest gate for continuous delivery (CDP01-CDP06).
+"""Audits delivery pipelines, containers, dependencies, and ML releases (CDP01-CDP06).
 
-Enforces continuous delivery, reproducible build, immutable
-server, deployment pipeline, and CD4ML governance rules:
+Enforces continuous delivery, reproducible build, immutable server, deployment
+pipeline, and CD4ML governance rules:
   CDP01  Non-reproducible floating base image or unpinned CI action
   CDP02  Unpinned dependency specifier or lockless pip install
   CDP03  Imperative snowflake or mutable server install command
@@ -225,9 +225,22 @@ REQ_VERSION_OP_RE = re.compile(r"(===|==|!=|<=|>=|~=|<(?!>)|>|@)")
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -236,7 +249,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic delivery-pipeline audit finding."""
+    """Represents a single deterministic delivery-pipeline audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `CDP01` through `CDP06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -248,7 +274,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -261,7 +292,13 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class LogicalLine:
-    """Logical line formed by joining backslash continuations."""
+    """Represents a logical source line joined across backslash continuations.
+
+    Attributes:
+        text: The joined logical line text.
+        start_line: The 1-based starting physical line number.
+        end_line: The 1-based ending physical line number.
+    """
 
     text: str
     start_line: int
@@ -270,7 +307,13 @@ class LogicalLine:
 
 @dataclasses.dataclass(frozen=True)
 class CommandChunk:
-    """Single shell command snippet with exact source line span."""
+    """Represents a single shell command snippet with its source line span.
+
+    Attributes:
+        text: The shell command text.
+        start_line: The 1-based starting line number in the source file.
+        end_line: The 1-based ending line number in the source file.
+    """
 
     text: str
     start_line: int
@@ -279,7 +322,19 @@ class CommandChunk:
 
 @dataclasses.dataclass
 class WorkflowJob:
-    """Parsed CI workflow job metadata."""
+    """Holds parsed CI workflow job metadata and shell commands.
+
+    Attributes:
+        job_id: The workflow job identifier key.
+        name: The display name of the job.
+        stage: The pipeline stage name assigned to the job.
+        start_line: The 1-based starting line number of the job definition.
+        end_line: The 1-based ending line number of the job definition.
+        needs: A list of upstream job IDs required before this job runs.
+        needs_explicit: True if the job explicitly declares a `needs` field;
+            false otherwise.
+        commands: A list of shell command chunks executed by the job.
+    """
 
     job_id: str
     name: str
@@ -971,7 +1026,15 @@ def _is_deploy_shell_script(fp: pathlib.Path, root: pathlib.Path) -> bool:
 
 @dataclasses.dataclass
 class DiscoveredTargets:
-    """Discovered pipeline, dependency, container, and shell targets."""
+    """Groups discovered pipeline, dependency, container, and shell targets.
+
+    Attributes:
+        dockerfiles: A list of resolved Dockerfile paths.
+        ci_yamls: A list of resolved CI workflow YAML file paths.
+        requirements_files: A list of resolved Python requirements file paths.
+        pyproject_files: A list of resolved `pyproject.toml` file paths.
+        deploy_scripts: A list of resolved deployment shell script paths.
+    """
 
     dockerfiles: list[pathlib.Path]
     ci_yamls: list[pathlib.Path]
@@ -3766,7 +3829,23 @@ def _finding_sort_key(finding: Finding) -> tuple[str, int, str, str]:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all CDP01-CDP06 checks and returns (exit_code, report)."""
+    """Audits the target path against all CDP01-CDP06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested JSON or TOML input exceeds the parser
+            recursion limit.
+    """
     _validate_base_ref_arg(args.base_ref)
 
     target_raw = pathlib.Path(args.path)
@@ -3950,7 +4029,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_delivery_pipeline."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

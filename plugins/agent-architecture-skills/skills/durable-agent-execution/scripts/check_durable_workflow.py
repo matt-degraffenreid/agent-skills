@@ -12,12 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Deterministic AST and Write-Ahead Log (WAL) gate for durable agent workflows.
+"""Audits durable agent workflows and Write-Ahead Logs against replay safety rules.
 
-Enforces rules DUR01-DUR06 across replayable Python workflow modules and
-append-only JSONL Write-Ahead Logs using pure Python 3.11+ standard library.
+Enforces rules `DUR01`-`DUR06` across replayable Python workflow modules and
+append-only JSONL Write-Ahead Logs using the Python 3.11+ standard library.
 
-Typical usage examples:
+Typical usage:
 
     python3 -B check_durable_workflow.py audit-code path/to/workflows --strict
     python3 -B check_durable_workflow.py audit-code . --diff-only --json
@@ -190,7 +190,20 @@ TRY_NODES: tuple[type[ast.stmt], ...] = (
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic rule violation."""
+    """Represents a single deterministic durable-workflow rule violation.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `DUR01` through `DUR06`.
+        wall: The durability boundary category associated with the rule.
+        path: The file path and 1-based line location of the violation.
+        message: The description of the detected durability violation.
+        instruction: The actionable remediation guidance for the finding.
+        span_start: The 1-based starting line number of the affected span.
+        span_end: The 1-based ending line number of the affected span.
+        extra_lines: The tuple of additional 1-based trigger line numbers used
+            for diff-scoped matching.
+    """
 
     severity: str
     code: str
@@ -203,7 +216,12 @@ class Finding:
     extra_lines: tuple[int, ...] = ()
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the shared CLI JSON schema."""
+        """Converts the finding into the shared CLI JSON report dictionary.
+
+        Returns:
+            A dictionary containing the public report fields (`severity`,
+            `code`, `wall`, `path`, `message`, and `instruction`).
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -215,7 +233,7 @@ class Finding:
 
 
 class JsonAwareArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser emitting exit-2 structured JSON when `--json` is present."""
+    """Parses CLI arguments and emits structured JSON errors when `--json` is set."""
 
     def __init__(
         self,
@@ -223,12 +241,32 @@ class JsonAwareArgumentParser(argparse.ArgumentParser):
         raw_argv: Sequence[str] | None = None,
         **kwargs: Any,
     ) -> None:
+        """Creates an argument parser aware of the `--json` output flag.
+
+        Args:
+            *args: The positional arguments forwarded to
+                `argparse.ArgumentParser`.
+            raw_argv: Optional. The raw CLI argument sequence inspected for
+                `--json` before full parsing completes. Defaults to `None`,
+                which reads `sys.argv[1:]`.
+            **kwargs: The keyword arguments forwarded to
+                `argparse.ArgumentParser`.
+        """
         self._raw_argv: tuple[str, ...] = tuple(
             sys.argv[1:] if raw_argv is None else raw_argv
         )
         super().__init__(*args, **kwargs)
 
     def error(self, message: str) -> NoReturn:
+        """Emits a structured CLI usage error and exits with status code 2.
+
+        Args:
+            message: The argument parsing error message.
+
+        Raises:
+            SystemExit: Always raised with status code 2 after writing the
+                error payload.
+        """
         if "--json" in self._raw_argv:
             payload = {
                 "tool": TOOL_NAME,
@@ -1368,7 +1406,31 @@ def audit_python_file(
     strict: bool,
     changed_lines: set[int] | None,
 ) -> list[Finding]:
-    """Parses and audits one Python module for DUR01, DUR02, DUR03, DUR05, DUR06."""
+    """Audits one Python module against rules `DUR01`, `DUR02`, `DUR03`, `DUR05`, and `DUR06`.
+
+    Args:
+        file_path: The filesystem path to the Python source file to parse.
+        rel_path: The display-relative path reported in emitted findings.
+        explicit_single_file: If true, treats non-WAL functions as workflow
+            scope when no explicit workflow decorators or markers are present.
+            If false, restricts fallback workflow scope to workflow-named
+            files.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            keeps `WARNING` findings non-blocking.
+        changed_lines: Optional. A set of 1-based changed line numbers used to
+            filter findings to touched spans. Defaults to `None`, which returns
+            all findings in the file.
+
+    Returns:
+        A list of `Finding` objects detected in the module. Returns an empty
+        list when no rule violations are found.
+
+    Raises:
+        OSError: If `file_path` cannot be opened or read.
+        UnicodeDecodeError: If `file_path` does not contain valid UTF-8 text.
+        SyntaxError: If the Python source in `file_path` cannot be parsed.
+        RecursionError: If the Python AST exceeds the parser recursion limit.
+    """
     source = file_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=rel_path)
 
@@ -1729,7 +1791,18 @@ def _display_rel_path(path: Path, base_dir: Path) -> str:
 
 
 def run_audit_code(args: argparse.Namespace) -> int:
-    """Executes the `audit-code` subcommand."""
+    """Runs the `audit-code` subcommand and writes the formatted audit report.
+
+    Args:
+        args: The parsed CLI arguments namespace for `audit-code`, containing
+            `path`, `diff_only`, `base_ref`, `changed_files`, `strict`, and
+            `as_json`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when error
+        findings are reported, or `2` when a path, git, parse, or read error
+        occurs.
+    """
     target = Path(args.path).resolve()
     if not target.exists():
         return _emit_runtime_error(
@@ -1838,7 +1911,21 @@ def verify_wal_file(
     display_path: str,
     strict: bool,
 ) -> list[Finding]:
-    """Deterministically replays and validates a JSONL Write-Ahead Log file."""
+    """Replays and validates an append-only JSONL Write-Ahead Log file.
+
+    Args:
+        wal_path: The filesystem path to the JSONL Write-Ahead Log file.
+        display_path: The path string included in emitted finding locations.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            keeps `WARNING` findings non-blocking.
+
+    Returns:
+        A list of `Finding` objects for `DUR04` and `DUR05` violations found
+        during replay. Returns an empty list when the log is valid.
+
+    Raises:
+        OSError: If `wal_path` cannot be opened or read.
+    """
     raw_bytes = wal_path.read_bytes()
     findings: list[Finding] = []
     max_seq: int | None = None
@@ -2147,7 +2234,16 @@ def verify_wal_file(
 
 
 def run_verify_wal(args: argparse.Namespace) -> int:
-    """Executes the `verify-wal` subcommand."""
+    """Runs the `verify-wal` subcommand and writes the formatted replay report.
+
+    Args:
+        args: The parsed CLI arguments namespace for `verify-wal`, containing
+            `wal_path`, `strict`, and `as_json`.
+
+    Returns:
+        The process exit code: `0` when WAL verification passes, `1` when error
+        findings are reported, or `2` when the WAL file cannot be read.
+    """
     wal_path = Path(args.wal_path).resolve()
     if not wal_path.exists() or not wal_path.is_file():
         return _emit_runtime_error(
@@ -2292,7 +2388,20 @@ def _build_parser(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for durable workflow and WAL verification."""
+    """Runs the durable-workflow and WAL verification CLI.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to `None`, which reads `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when verification passes, `1` when error
+        findings are reported, or `2` when a usage, path, git, parse, or read
+        error occurs.
+
+    Raises:
+        SystemExit: If CLI argument parsing fails or `--help` is requested.
+    """
     effective_argv = list(sys.argv[1:] if argv is None else argv)
     parser = _build_parser(effective_argv)
     args = parser.parse_args(effective_argv)

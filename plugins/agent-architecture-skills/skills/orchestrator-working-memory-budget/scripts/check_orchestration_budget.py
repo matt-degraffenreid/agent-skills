@@ -12,18 +12,22 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only deterministic gate for orchestrator working-memory budgets.
+"""Audits orchestration manifests and Python modules against working-memory rules.
 
-Audits orchestration DAG manifests (`orchestration.json`) and Python
+Inspects orchestration DAG manifests (`orchestration.json`) and Python
 orchestrator modules against six structural and working-memory rules
 (`ORC01`-`ORC06`):
 
-  - ORC01: Overlapping concurrent `write_scopes` or concurrent `repo_wide_git_ops`
-  - ORC02: Missing or non-positive worker/dispatch execution budgets
-  - ORC03: Unbounded fan-out, invalid/cyclic DAG waves, or unguarded recursion
-  - ORC04: Raw transcript/stdout polling or uncompacted dumps into parent state
-  - ORC05: Missing handoff schema/artifact contract or summary size cap
-  - ORC06: Inline bulk repository file ingestion inside orchestrator loops
+  - ORC01: Overlapping concurrent `write_scopes` or concurrent
+    `repo_wide_git_ops`.
+  - ORC02: Missing or non-positive worker or dispatch execution budgets.
+  - ORC03: Unbounded fan-out, invalid or cyclic DAG waves, or unguarded
+    recursion.
+  - ORC04: Raw transcript or stdout polling, or uncompacted dumps into parent
+    state.
+  - ORC05: Missing handoff schema or artifact contract, or missing summary size
+    cap.
+  - ORC06: Inline bulk repository file ingestion inside orchestrator loops.
 
 Typical usage:
 
@@ -263,9 +267,22 @@ TRY_NODES: tuple[type[ast.stmt], ...] = (
 
 
 class OrchestrationUsageError(Exception):
-    """Structured exit-2 CLI, manifest, git, or source parse error."""
+    """Represents a structured CLI, manifest, git, or parse error with exit code 2.
+
+    Attributes:
+        code: The machine-readable error identifier.
+        message: The human-readable description of the failure.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a structured usage error with remediation guidance.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The actionable remediation step for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -274,7 +291,18 @@ class OrchestrationUsageError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic orchestration finding with remediation guidance."""
+    """Represents a single deterministic orchestration finding with remediation guidance.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `ORC01` through `ORC06`.
+        wall: The orchestration boundary category associated with the rule.
+        path: The repo-relative file path and optional line location.
+        message: The description of the detected orchestration violation.
+        instruction: The actionable remediation guidance for the finding.
+        span_start: The 1-based starting line number of the affected span.
+        span_end: The 1-based ending line number of the affected span.
+    """
 
     severity: str
     code: str
@@ -286,7 +314,12 @@ class Finding:
     span_end: int = 1
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding into the shared CLI JSON report schema."""
+        """Converts the finding into the shared CLI JSON report dictionary.
+
+        Returns:
+            A dictionary containing the public report fields (`severity`,
+            `code`, `wall`, `path`, `message`, and `instruction`).
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -348,7 +381,7 @@ def _emit_exit2(
 
 
 class JsonAwareArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser emitting structured JSON on usage errors when --json is set."""
+    """Parses CLI arguments and emits structured JSON errors when `--json` is set."""
 
     def __init__(
         self,
@@ -356,10 +389,30 @@ class JsonAwareArgumentParser(argparse.ArgumentParser):
         raw_argv: Sequence[str] = (),
         **kwargs: Any,
     ) -> None:
+        """Creates an argument parser aware of the `--json` output flag.
+
+        Args:
+            *args: The positional arguments forwarded to
+                `argparse.ArgumentParser`.
+            raw_argv: Optional. The raw CLI argument sequence inspected for
+                `--json` before full parsing completes. Defaults to an empty
+                tuple.
+            **kwargs: The keyword arguments forwarded to
+                `argparse.ArgumentParser`.
+        """
         super().__init__(*args, **kwargs)
         self._raw_argv = tuple(raw_argv)
 
     def error(self, message: str) -> NoReturn:
+        """Emits a structured CLI usage error and exits with status code 2.
+
+        Args:
+            message: The argument parsing error message.
+
+        Raises:
+            SystemExit: Always raised with status code 2 after writing the
+                error payload.
+        """
         _emit_exit2(
             "CLI_USAGE_ERROR",
             message,
@@ -3453,7 +3506,34 @@ def run_audit(
     changed_files_csv: str | None,
     strict: bool,
 ) -> dict[str, Any]:
-    """Executes the full read-only orchestration audit and returns a report dict."""
+    """Audits a repository and orchestration manifest and returns a structured report.
+
+    Args:
+        repo: The root directory of the repository to audit.
+        explicit_manifest: Optional. The path to `orchestration.json`. Defaults
+            to `None`, which auto-discovers `<repo>/orchestration.json` if
+            present.
+        diff_only: If true, scopes Python AST checks to git-changed and
+            untracked files relative to `base_ref`. If false, audits all
+            discovered Python files unless `changed_files_csv` is provided.
+        base_ref: The git reference used as the diff baseline when `diff_only`
+            is true.
+        changed_files_csv: Optional. A comma-separated list of repo-relative
+            file paths to audit instead of discovering files via git. Defaults
+            to `None`.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            keeps `WARNING` findings non-blocking.
+
+    Returns:
+        A dictionary containing the audit summary fields (`tool`, `passed`,
+        `error_count`, `warning_count`, `diff_only`, `checked_files`, and
+        `findings`).
+
+    Raises:
+        OrchestrationUsageError: If `repo` is not an existing directory, the
+            manifest is missing or invalid, git diff discovery fails, or
+            `changed_files_csv` contains invalid paths.
+    """
     if not repo.is_dir():
         raise OrchestrationUsageError(
             "REPO_NOT_FOUND",
@@ -3574,7 +3654,20 @@ def _build_parser(raw_argv: Sequence[str]) -> JsonAwareArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint returning 0 (pass), 1 (findings), or 2 (usage/input error)."""
+    """Runs the orchestration budget audit CLI and writes the formatted report.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to `None`, which reads `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when error
+        findings are reported, or `2` when a usage, manifest, git, or parse
+        error occurs.
+
+    Raises:
+        SystemExit: If CLI argument parsing fails or `--help` is requested.
+    """
     raw_argv = tuple(sys.argv[1:] if argv is None else argv)
     parser = _build_parser(raw_argv)
     args = parser.parse_args(raw_argv)

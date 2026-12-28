@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Deterministic AST and manifest gate for evolutionary API migrations.
+"""Audits evolutionary API migrations against AST and manifest boundaries.
 
 Enforces rules EVO01-EVO06 covering Hexagonal SDK isolation, Parallel Change
 (Expand-Migrate-Contract) signature compatibility, repo-wide legacy caller
@@ -65,9 +65,22 @@ _DIFF_HUNK_RE = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 
 
 class FatalCliError(Exception):
-    """Structured fatal CLI or schema error triggering exit code 2."""
+    """Signals an unrecoverable CLI or schema error that exits with code 2.
+
+    Attributes:
+        code: A machine-readable error code describing the failure.
+        message: A human-readable explanation of the error.
+        instruction: A remediation action for correcting the input or command.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: A machine-readable error identifier.
+            message: A human-readable description of the failure.
+            instruction: A remediation instruction for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -76,7 +89,16 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic migration boundary finding."""
+    """Represents one evolutionary API migration boundary violation.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, from `EVO01` through `EVO06`.
+        wall: The verification category label for the finding.
+        path: The portable relative POSIX path of the audited file.
+        message: A human-readable description of the violation.
+        instruction: A concrete remediation step for resolving the violation.
+    """
 
     severity: str
     code: str
@@ -86,7 +108,12 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the standard JSON output schema."""
+        """Converts the finding to the standard CLI JSON report mapping.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             'severity': self.severity,
             'code': self.code,
@@ -99,7 +126,19 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ImportRecord:
-    """One static import occurrence extracted from Python AST."""
+    """Stores one static or dynamic import occurrence extracted from an AST.
+
+    Attributes:
+        module: The resolved dotted module name being imported.
+        symbol: The imported symbol name for `from ... import ...` statements,
+            or `None` for plain module imports.
+        lineno: The 1-based starting line number of the import statement.
+        end_lineno: The 1-based ending line number of the import statement.
+        scope_start: The 1-based starting line number of the enclosing
+            function scope, or `lineno` for module-level imports.
+        scope_end: The 1-based ending line number of the enclosing function
+            scope, or `end_lineno` for module-level imports.
+    """
 
     module: str
     symbol: str | None
@@ -111,7 +150,13 @@ class ImportRecord:
 
 @dataclasses.dataclass(frozen=True)
 class ParamInfo:
-    """One callable parameter extracted from an AST function definition."""
+    """Stores metadata for one callable parameter extracted from an AST.
+
+    Attributes:
+        name: The parameter identifier.
+        has_default: True if the parameter declares a default value; false
+            otherwise.
+    """
 
     name: str
     has_default: bool
@@ -119,7 +164,19 @@ class ParamInfo:
 
 @dataclasses.dataclass(frozen=True)
 class CallableSig:
-    """Extracted callable signature for compatibility diffing."""
+    """Stores a normalized callable signature for compatibility diffing.
+
+    Attributes:
+        qualname: The qualified name of the function or method.
+        lineno: The 1-based line number of the callable definition.
+        is_async: True if the callable is declared with `async def`; false
+            otherwise.
+        posonly: The positional-only parameters in declaration order.
+        regular: The positional-or-keyword parameters in declaration order.
+        vararg: True if the callable accepts `*args`; false otherwise.
+        kwonly: The keyword-only parameters in declaration order.
+        kwarg: True if the callable accepts `**kwargs`; false otherwise.
+    """
 
     qualname: str
     lineno: int
@@ -133,7 +190,15 @@ class CallableSig:
 
 @dataclasses.dataclass(frozen=True)
 class ParsedFile:
-    """Cached parsed AST and normalized paths for one Python file."""
+    """Caches the parsed AST and normalized paths for one Python source file.
+
+    Attributes:
+        rel_path: The repository-relative POSIX path of the file.
+        abs_path: The resolved absolute filesystem path of the file.
+        module_name: The dotted Python module name derived from `rel_path`.
+        tree: The parsed `ast.Module` syntax tree.
+        line_count: The total number of lines in the file (at least 1).
+    """
 
     rel_path: str
     abs_path: pathlib.Path
@@ -1974,7 +2039,19 @@ def _run_checks(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_migration_boundary."""
+    """Runs the migration boundary CLI and prints the audit report.
+
+    Args:
+        argv: Optional. The sequence of CLI argument strings to parse.
+            Defaults to `None`, which reads from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` if all checks pass, `1` if any error-level
+        finding is reported, or `2` if a fatal CLI or schema error occurs.
+
+    Raises:
+        SystemExit: If argument parsing fails or `--help` is requested.
+    """
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:

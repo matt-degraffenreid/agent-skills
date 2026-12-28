@@ -12,17 +12,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only cluster config and AST gate for distributed coordination (DCP01-DCP06).
+"""Audits cluster configs and Python ASTs for distributed coordination (DCP01-DCP06).
 
-Enforces distributed coordination and consensus invariants grounded in Unmesh
-distributed-systems coordination and transactionless
-guidance:
-  DCP01  Unsafe Quorum math or even-node consensus cluster without tie-breaker
-  DCP02  Missing Generation Clock / Fencing Token on leases or storage writes
-  DCP03  Unbounded Lease TTL or unsafe HeartBeat cadence (>= lease_ttl / 2)
-  DCP04  Bare wall-clock ordering in conflict resolution / replication paths
-  DCP05  Unsynchronized concurrent state mutation in coordinator classes
-  DCP06  Uncommitted log reads past High-Water Mark or unbounded follower reads
+Enforces distributed coordination and consensus invariants:
+  DCP01  Unsafe Quorum math or even-node consensus cluster without tie-breaker.
+  DCP02  Missing Generation Clock / Fencing Token on leases or storage writes.
+  DCP03  Unbounded Lease TTL or unsafe HeartBeat cadence (>= lease_ttl / 2).
+  DCP04  Bare wall-clock ordering in conflict resolution / replication paths.
+  DCP05  Unsynchronized concurrent state mutation in coordinator classes.
+  DCP06  Uncommitted log reads past High-Water Mark or unbounded follower reads.
 
 Typical usage example:
 
@@ -591,7 +589,21 @@ _TRY_NODE_TYPES: tuple[type[ast.AST], ...] = (
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic distributed-coordination finding."""
+    """Represents a single deterministic distributed-coordination finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `DCP01` through `DCP06`.
+        wall: The coordination invariant category associated with the finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the finding
+            in the source file. Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding in
+            the source file. Defaults to None.
+    """
 
     severity: str
     code: str
@@ -603,7 +615,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the shared 6-key CLI report schema."""
+        """Converts the finding to the six-key CLI report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -615,9 +632,22 @@ class Finding:
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with structured remediation metadata."""
+    """Signals a fail-closed exit-2 operational, config, or git error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -4057,7 +4087,23 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all DCP01-DCP06 checks and returns (exit_code, report)."""
+    """Audits cluster configurations and Python modules against DCP01-DCP06.
+
+    Args:
+        args: The parsed command-line options namespace specifying the target
+            path, optional cluster config, diff scope, and strictness flags.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is 0 when no errors
+        are found or 1 otherwise, and `report` is the structured audit summary
+        dictionary.
+
+    Raises:
+        FatalCliError: If the target path, cluster configuration, git diff
+            state, or Python source file is missing, unreadable, or invalid.
+        RecursionError: If a Python source file exceeds the AST parser nesting
+            limit.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists() and not target_raw.is_symlink():
         raise FatalCliError(
@@ -4150,7 +4196,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_distributed_coordination."""
+    """Runs the distributed-coordination audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or parsing error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

@@ -12,10 +12,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only static architecture gate for modular frontend code (FMA01-FMA06).
+"""Audits frontend modules, styles, tokens, and MFE boundaries (FMA01-FMA06).
 
-Enforces modular frontend architecture, design-token, and micro-frontend
-modular frontend architecture rules:
+Enforces modular frontend architecture, design-token, and micro-frontend rules:
   FMA01  Network-in-presentation leak (fetch/axios in UI presentation files)
   FMA02  Request-waterfall anti-pattern (sequential independent awaits / loops)
   FMA03  Design Token bypass (hardcoded CSS/inline values or undefined var())
@@ -383,9 +382,22 @@ FMA06_GLOBAL_WRITE_RE = re.compile(
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -394,7 +406,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic frontend architecture audit finding."""
+    """Represents a single deterministic frontend architecture audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `FMA01` through `FMA06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -406,7 +431,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -419,7 +449,13 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class DesignTokenConfig:
-    """Loaded design-tokens.json configuration."""
+    """Stores a loaded `design-tokens.json` configuration.
+
+    Attributes:
+        path: The resolved filesystem path to the design-tokens file.
+        display_path: The portable relative POSIX path shown in reports.
+        known_tokens: A frozenset of declared CSS custom property names.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -428,7 +464,14 @@ class DesignTokenConfig:
 
 @dataclasses.dataclass(frozen=True)
 class MfeEntry:
-    """Single micro-frontend boundary declaration."""
+    """Defines a single micro-frontend boundary declaration.
+
+    Attributes:
+        name: The micro-frontend name.
+        path: The normalized relative root path of the micro-frontend.
+        public_entries: A tuple of normalized relative paths exposed as public
+            entry points.
+    """
 
     name: str
     path: str
@@ -437,7 +480,15 @@ class MfeEntry:
 
 @dataclasses.dataclass(frozen=True)
 class MfeBoundariesConfig:
-    """Loaded mfe_boundaries.json configuration."""
+    """Stores a loaded `mfe_boundaries.json` configuration.
+
+    Attributes:
+        path: The resolved filesystem path to the boundaries manifest.
+        display_path: The portable relative POSIX path shown in reports.
+        micro_frontends: A tuple of declared micro-frontend boundary entries.
+        shared_packages: A tuple of package names or path rules shared across
+            micro-frontends.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -3350,7 +3401,23 @@ def _precheck_base_ref_argv(raw_argv: Sequence[str]) -> None:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all FMA01-FMA06 checks and returns (exit_code, report)."""
+    """Audits the target path against all FMA01-FMA06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested frontend code or JSON tokens exceed
+            the parser recursion limit.
+    """
     _validate_base_ref(args.base_ref)
     if args.max_component_hooks <= 0:
         raise FatalCliError(
@@ -3538,7 +3605,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_frontend_architecture."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     raw_argv = list(argv) if argv is not None else sys.argv[1:]
     pre_json = "--json" in raw_argv
     try:

@@ -12,15 +12,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST, SQL, and manifest gate for resilient integrations (RES01-RES06).
+"""Audits Python ASTs, SQL files, and manifests for resilience boundaries (RES01-RES06).
 
 Enforces resilient distributed integration boundaries:
-  RES01  Outbound remote/process call missing explicit finite timeout
-  RES02  Silent failure swallowing on remote calls without log/raise/breaker
-  RES03  Retry storm hazard (unbounded retry or missing backoff/jitter & breaker)
-  RES04  External transport imports or raw wire payloads leaking into domain code
-  RES05  Integration Database anti-pattern (foreign table access or multi-writer DB)
-  RES06  Unbounded resource pool or misconfigured circuit breaker (manifest & AST)
+  RES01  Outbound remote/process call missing explicit finite timeout.
+  RES02  Silent failure swallowing on remote calls without log/raise/breaker.
+  RES03  Retry storm hazard (unbounded retry or missing backoff/jitter & breaker).
+  RES04  External transport imports or raw wire payloads leaking into domain code.
+  RES05  Integration Database anti-pattern (foreign table access or multi-writer DB).
+  RES06  Unbounded resource pool or misconfigured circuit breaker (manifest & AST).
 
 Typical usage example:
 
@@ -357,7 +357,21 @@ RETRY_COMMENT_RE = re.compile(r"(?i)#.*\bretr(?:y|ies|ying)\b")
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic resilience-boundary finding."""
+    """Represents a single deterministic resilience-boundary finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `RES01` through `RES06`.
+        wall: The resilience invariant category associated with the finding.
+        path: The portable relative POSIX path to the audited file.
+        message: The human-readable description of the policy violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the finding
+            in the source file. Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding in
+            the source file. Defaults to None.
+    """
 
     severity: str
     code: str
@@ -369,7 +383,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes the finding to the exact 6-key shared CLI schema."""
+        """Converts the finding to the six-key CLI report dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -382,7 +401,18 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ServiceOwnership:
-    """Validated service_ownership section from resilience.json or --ownership."""
+    """Holds a validated database ownership declaration for RES05 checks.
+
+    Attributes:
+        source_display_path: The portable relative POSIX path to the manifest
+            or standalone ownership file.
+        current_service: The name of the service being audited.
+        owned_tables: The table names owned by `current_service`.
+        foreign_tables: A mapping from foreign table names to their owning
+            service names.
+        shared_database_services: Pairs of `(service_name, access_mode)` for
+            other services sharing the same database instance.
+    """
 
     source_display_path: str
     current_service: str
@@ -393,7 +423,22 @@ class ServiceOwnership:
 
 @dataclasses.dataclass(frozen=True)
 class ResilienceManifest:
-    """Parsed and structurally validated resilience.json manifest."""
+    """Holds a structurally validated `resilience.json` manifest.
+
+    Attributes:
+        path: The resolved filesystem path to the manifest file.
+        display_path: The portable relative POSIX display path to the manifest.
+        domain_paths: The configured relative path prefixes or globs treated as
+            domain modules.
+        gateway_paths: The configured relative path prefixes or globs exempted
+            as external integration gateway modules.
+        service_ownership: Optional. The validated database ownership
+            configuration declared in the manifest, or None when omitted.
+        resource_pools: The validated resource pool configuration dictionaries
+            declared in the manifest.
+        circuit_breakers: The validated circuit breaker configuration
+            dictionaries declared in the manifest.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -405,9 +450,22 @@ class ResilienceManifest:
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Signals a fail-closed exit-2 operational, manifest, or git error.
+
+    Attributes:
+        code: The machine-readable error code emitted in the failure payload.
+        message: The human-readable summary of the fatal error.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation metadata.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The remediation guidance for resolving the failure.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -3873,7 +3931,24 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all RES01-RES06 checks and returns (exit_code, report)."""
+    """Audits resilience manifests, Python modules, and SQL files against RES01-RES06.
+
+    Args:
+        args: The parsed command-line options namespace specifying the target
+            path, optional manifest and ownership paths, diff scope, and
+            strictness flags.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is 0 when no errors
+        are found or 1 otherwise, and `report` is the structured audit summary
+        dictionary.
+
+    Raises:
+        FatalCliError: If the target path, manifest, ownership file, git diff
+            state, or source file is missing, unreadable, or invalid.
+        RecursionError: If a Python source file exceeds the AST parser nesting
+            limit.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists():
         raise FatalCliError(
@@ -4056,7 +4131,20 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_resilience_boundaries."""
+    """Runs the resilience-boundary audit from command-line arguments.
+
+    Args:
+        argv: Optional. The command-line arguments to parse, excluding the
+            program name. Defaults to None, which parses `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when policy errors are
+        found, or 2 when a fatal CLI, I/O, or parsing error occurs.
+
+    Raises:
+        SystemExit: If command-line argument parsing fails or `--help` is
+            requested.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

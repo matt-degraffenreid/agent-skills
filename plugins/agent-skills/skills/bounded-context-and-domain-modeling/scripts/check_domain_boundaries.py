@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and manifest gate for DDD domain boundaries (DDD01-DDD06).
+"""Audits Python codebases and manifests for DDD domain boundaries (DDD01-DDD06).
 
 Enforces Domain-Driven Design bounded-context invariants:
   DDD01  Cross-Bounded-Context internal import bypassing public_facades
@@ -327,9 +327,22 @@ DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -338,7 +351,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic domain-boundary audit finding."""
+    """Represents a single deterministic domain-boundary audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `DDD01` through `DDD06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -350,7 +376,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -363,7 +394,17 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class AggregateSpec:
-    """Declared aggregate boundary inside a bounded context."""
+    """Defines a declared aggregate boundary inside a bounded context.
+
+    Attributes:
+        context_name: The name of the owning bounded context.
+        name: The aggregate name.
+        root: The class name of the aggregate root.
+        internal_entities: A frozenset of internal entity class names encapsulated
+            by the aggregate.
+        internal_modules: A tuple of path or module rules matching internal
+            aggregate modules.
+    """
 
     context_name: str
     name: str
@@ -374,7 +415,16 @@ class AggregateSpec:
 
 @dataclasses.dataclass(frozen=True)
 class BoundedContextSpec:
-    """Declared bounded context from context_map.json."""
+    """Defines a declared bounded context from `context_map.json`.
+
+    Attributes:
+        name: The bounded context name.
+        paths: A tuple of path or module rules belonging to the context.
+        public_facades: A tuple of path or module rules exposed as public
+            entry points for other contexts.
+        aggregates: A tuple of aggregate boundary specifications within the
+            context.
+    """
 
     name: str
     paths: tuple[str, ...]
@@ -384,7 +434,20 @@ class BoundedContextSpec:
 
 @dataclasses.dataclass(frozen=True)
 class ContextMapManifest:
-    """Loaded and validated context_map.json configuration."""
+    """Stores a loaded and validated `context_map.json` configuration.
+
+    Attributes:
+        path: The resolved filesystem path to the context-map file.
+        display_path: The portable relative POSIX path shown in reports.
+        contexts: A tuple of declared bounded contexts.
+        shared_kernel: A tuple of path or module rules shared across contexts.
+        domain_paths: A tuple of path or module rules identifying domain-model
+            modules.
+        value_object_paths: A tuple of path or module rules identifying value
+            object modules.
+        anemic_min_fields: The minimum field threshold for anemic model checks,
+            or None if not configured in the manifest.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -397,7 +460,19 @@ class ContextMapManifest:
 
 @dataclasses.dataclass(frozen=True)
 class GlossaryManifest:
-    """Loaded and validated glossary.json configuration."""
+    """Stores a loaded and validated `glossary.json` configuration.
+
+    Attributes:
+        path: The resolved filesystem path to the glossary file.
+        display_path: The portable relative POSIX path shown in reports.
+        context: The bounded context name this glossary applies to, or None if
+            global.
+        has_terms_key: True if the manifest defines a top-level `terms` key;
+            false otherwise.
+        terms: A mapping of canonical glossary term names to their definitions.
+        banned_synonyms: A tuple of `(raw_synonym, normalized_tokens,
+            canonical_term)` entries for deprecated or banned synonyms.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -3811,7 +3886,23 @@ def _resolve_cli_secondary_path(
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all DDD01-DDD06 checks and returns (exit_code, report)."""
+    """Audits the target path against all DDD01-DDD06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested Python or JSON input exceeds the
+            parser recursion limit.
+    """
     if args.anemic_min_fields is not None and args.anemic_min_fields <= 0:
         raise FatalCliError(
             "INVALID_ARGUMENT",
@@ -4030,7 +4121,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_domain_boundaries."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

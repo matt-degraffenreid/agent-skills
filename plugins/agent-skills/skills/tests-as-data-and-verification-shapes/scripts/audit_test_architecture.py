@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST and data-table gate for test architecture (TAD01-TAD06).
+"""Audits Python test suites, declarative test-data tables, and shell modules against rules TAD01 through TAD06.
 
 Enforces tests-as-data integrity, anti-green-fake assertion discipline,
 verification-shape balance, and Humble Object shell separation:
@@ -240,7 +240,21 @@ ALLOW_HUMBLE_RE = re.compile(r"#\s*tad:\s*allow-humble\s*--\s*(\S.*)")
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic test-architecture finding."""
+    """Represents a single deterministic test-architecture finding.
+
+    Attributes:
+        severity: The finding severity, either `"ERROR"` or `"WARNING"`.
+        code: The rule identifier, such as `"TAD01"`.
+        wall: The governance wall category for the rule.
+        path: The portable relative POSIX path of the audited file.
+        message: The human-readable description of the violation.
+        instruction: The actionable remediation guidance for resolving the
+            finding.
+        span_start: Optional. The 1-based starting line number of the audited
+            AST node, or `None` for file-wide findings.
+        span_end: Optional. The 1-based ending line number of the audited AST
+            node, or `None` for file-wide findings.
+    """
 
     severity: str
     code: str
@@ -252,7 +266,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared Wave 1/2A JSON schema."""
+        """Converts the finding into a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary containing `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction`.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -265,7 +284,22 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class ShapeManifest:
-    """Parsed and validated test_shape.json configuration."""
+    """Holds parsed and validated configuration from a `test_shape.json` manifest.
+
+    Attributes:
+        path: The resolved filesystem path to the manifest file.
+        display_path: The portable relative POSIX display path for reporting.
+        unit: The declared number of unit tests.
+        subcutaneous: The declared number of subcutaneous tests.
+        integration: The declared number of integration tests.
+        e2e: The declared number of end-to-end tests.
+        max_e2e_ratio: The maximum allowed ratio of end-to-end tests to total
+            tests, from 0.0 to 1.0.
+        max_shell_complexity: The maximum allowed cyclomatic complexity for
+            non-exempt shell functions with direct I/O.
+        exempt_patterns: A tuple of compiled regex patterns matching relative
+            POSIX paths exempt from audit rules.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -279,9 +313,22 @@ class ShapeManifest:
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed CLI error that exits with status code 2.
+
+    Attributes:
+        code: The machine-readable error code, such as `"PATH_NOT_FOUND"`.
+        message: The human-readable error message.
+        instruction: The actionable remediation guidance for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with a machine-readable code and remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable error description.
+            instruction: The actionable remediation instruction for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -3171,7 +3218,21 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all TAD01-TAD06 checks and returns (exit_code, report)."""
+    """Runs all TAD01 through TAD06 test-architecture checks for the parsed CLI arguments.
+
+    Args:
+        args: The parsed command-line arguments namespace containing target
+            paths, manifest options, diff filters, and strictness flags.
+
+    Returns:
+        A tuple of `(exit_code, report)`, where `exit_code` is 0 when no error
+        findings remain and 1 otherwise, and `report` is a JSON-serializable
+        audit summary dictionary.
+
+    Raises:
+        FatalCliError: If a target, source, or manifest path is missing,
+            unreadable, invalid JSON, or escapes the audited root.
+    """
     target_raw = pathlib.Path(args.path)
     if not target_raw.exists():
         raise FatalCliError(
@@ -3386,7 +3447,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for audit_test_architecture."""
+    """Runs the test-architecture audit CLI and writes the formatted report.
+
+    Args:
+        argv: Optional. A sequence of command-line arguments to parse. Defaults
+            to None, which reads arguments from `sys.argv`.
+
+    Returns:
+        The process exit code: 0 when all checks pass, 1 when findings fail the
+        gate, or 2 when a fatal CLI error occurs.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

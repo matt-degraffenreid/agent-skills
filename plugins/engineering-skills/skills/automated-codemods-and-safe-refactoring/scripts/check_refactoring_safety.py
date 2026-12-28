@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only AST, manifest, and codemod safety gate (REF01-REF06).
+"""Audits Python codebases and codemod manifests for refactoring safety (REF01-REF06).
 
 Enforces safe refactoring and automated codemod rules:
   REF01  God Class exceeding line, method, or field cohesion thresholds
@@ -204,9 +204,22 @@ TEST_ASSERT_LINE_RE = re.compile(
 
 
 class FatalCliError(Exception):
-    """Fail-closed exit-2 error with actionable remediation."""
+    """Represents a fail-closed exit-2 error with remediation guidance.
+
+    Attributes:
+        code: The machine-readable error code.
+        message: The human-readable summary of the failure.
+        instruction: The remediation guidance for resolving the error.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a fatal CLI error with structured remediation guidance.
+
+        Args:
+            code: The machine-readable error code.
+            message: The human-readable summary of the failure.
+            instruction: The remediation guidance for resolving the error.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -215,7 +228,20 @@ class FatalCliError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic refactoring safety audit finding."""
+    """Represents a single deterministic refactoring safety audit finding.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `REF01` through `REF06`.
+        wall: The architectural guardrail category for the finding.
+        path: The portable display path, optionally suffixed with a line number.
+        message: The description of the detected violation.
+        instruction: The actionable remediation guidance.
+        span_start: Optional. The 1-based starting line number of the finding.
+            Defaults to None.
+        span_end: Optional. The 1-based ending line number of the finding.
+            Defaults to None.
+    """
 
     severity: str
     code: str
@@ -227,7 +253,12 @@ class Finding:
     span_end: int | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding to the shared 6-key JSON schema."""
+        """Converts the finding to the shared six-key JSON dictionary.
+
+        Returns:
+            A dictionary containing the `severity`, `code`, `wall`, `path`,
+            `message`, and `instruction` fields.
+        """
         return {
             "severity": self.severity,
             "code": self.code,
@@ -240,7 +271,13 @@ class Finding:
 
 @dataclasses.dataclass(frozen=True)
 class DeclarativeRule:
-    """Compiled regex transformation rule from codemod_manifest.json."""
+    """Represents a compiled regex transformation rule from a codemod manifest.
+
+    Attributes:
+        pattern: The raw regular expression pattern string.
+        replacement: The `re.sub` replacement template string.
+        regex: The compiled regular expression object.
+    """
 
     pattern: str
     replacement: str
@@ -249,7 +286,15 @@ class DeclarativeRule:
 
 @dataclasses.dataclass(frozen=True)
 class RefactoringBoundarySpec:
-    """Declared refactoring boundary metadata."""
+    """Holds declared refactoring boundary metadata from a manifest.
+
+    Attributes:
+        structural_changes: A tuple of declared structural refactoring
+            descriptions.
+        behavior_changes: A tuple of declared behavioral change descriptions.
+        modified_test_assertions: True if the manifest declares that test
+            assertions were modified; false otherwise.
+    """
 
     structural_changes: tuple[str, ...]
     behavior_changes: tuple[str, ...]
@@ -258,7 +303,19 @@ class RefactoringBoundarySpec:
 
 @dataclasses.dataclass(frozen=True)
 class PassSnapshots:
-    """Recorded sample input and pass1/pass2 inline strings or artifact paths."""
+    """Holds recorded sample input and first-pass/second-pass codemod outputs.
+
+    Attributes:
+        sample_input: Optional. The inline sample input text. Defaults to None.
+        pass1: Optional. The inline output after applying the transform once.
+            Defaults to None.
+        pass2: Optional. The inline output after applying the transform twice.
+            Defaults to None.
+        pass1_path: Optional. A `(display_path, resolved_path)` tuple for the
+            first-pass output artifact. Defaults to None.
+        pass2_path: Optional. A `(display_path, resolved_path)` tuple for the
+            second-pass output artifact. Defaults to None.
+    """
 
     sample_input: str | None = None
     pass1: str | None = None
@@ -269,7 +326,24 @@ class PassSnapshots:
 
 @dataclasses.dataclass(frozen=True)
 class CodemodManifest:
-    """Loaded codemod_manifest.json specification."""
+    """Stores a loaded and validated `codemod_manifest.json` specification.
+
+    Attributes:
+        path: The resolved filesystem path to the manifest file.
+        display_path: The portable relative POSIX path shown in reports.
+        name: The declared codemod name, or None if omitted.
+        phase: The declared refactoring phase, or None if omitted.
+        idempotency_verified: True if the manifest claims idempotency was
+            verified, false if explicitly unverified, or None if omitted.
+        codemod_script: The declared repo-relative codemod script path, or None
+            if omitted.
+        target_fixtures: A tuple of `(display_path, resolved_path)` pairs for
+            fixture files to test.
+        rules: A tuple of compiled declarative regex transformation rules.
+        snapshots: The recorded sample input and pass1/pass2 snapshots.
+        refactoring_boundary: The declared refactoring boundary specification,
+            or None if omitted.
+    """
 
     path: pathlib.Path
     display_path: str
@@ -285,7 +359,14 @@ class CodemodManifest:
 
 @dataclasses.dataclass(frozen=True)
 class ParsedModule:
-    """Parsed Python module context shared across AST audit rules."""
+    """Holds the parsed AST and source lines for a Python module.
+
+    Attributes:
+        fp: The resolved filesystem path to the Python file.
+        rel_path: The portable relative POSIX path shown in reports.
+        tree: The parsed Python abstract syntax tree.
+        source_lines: A tuple of raw source lines from the file.
+    """
 
     fp: pathlib.Path
     rel_path: str
@@ -295,7 +376,23 @@ class ParsedModule:
 
 @dataclasses.dataclass(frozen=True)
 class Ref06Context:
-    """Immutable execution parameters for REF06 idempotency and boundary checks."""
+    """Holds immutable execution parameters for REF06 idempotency and boundary checks.
+
+    Attributes:
+        manifest: The loaded codemod manifest, or None if no manifest is active.
+        verify_idempotent: True if active idempotency verification is enabled;
+            false otherwise.
+        codemod_script: The resolved path to an explicit CLI codemod script, or
+            None if not provided.
+        codemod_display: The portable display path of the CLI codemod script,
+            or None if not provided.
+        prod_py_files: A tuple of resolved non-test Python source file paths.
+        target: The resolved target file or directory path being audited.
+        diff_only_git_mode: True if running in git `--diff-only` mode without
+            `--changed-files`; false otherwise.
+        test_assertion_edits: A tuple of `(path, display_path, line_number,
+            line_text)` records for modified test assertions in the git diff.
+    """
 
     manifest: CodemodManifest | None
     verify_idempotent: bool
@@ -309,7 +406,17 @@ class Ref06Context:
 
 @dataclasses.dataclass(frozen=True)
 class FunctionSignatureRecord:
-    """Captured signature metadata for package-wide REF03 Data Clump detection."""
+    """Captures function signature metadata for package-wide REF03 Data Clump checks.
+
+    Attributes:
+        fp: The resolved filesystem path to the defining Python module.
+        rel_path: The portable relative POSIX path shown in reports.
+        qualname: The qualified function or method name within the module.
+        logical_key: The deduplication key identifying the logical signature.
+        params: A frozenset of eligible parameter names in the signature.
+        lineno: The 1-based starting line number of the definition.
+        end_lineno: The 1-based ending line number of the definition.
+    """
 
     fp: pathlib.Path
     rel_path: str
@@ -3122,7 +3229,23 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Executes all REF01-REF06 checks and returns (exit_code, report)."""
+    """Audits the target path against all REF01-REF06 rules.
+
+    Args:
+        args: The parsed command-line arguments namespace.
+
+    Returns:
+        A tuple of `(exit_code, report)` where `exit_code` is `0` when no
+        errors are found or `1` otherwise, and `report` is the structured audit
+        report dictionary.
+
+    Raises:
+        FatalCliError: If an argument is invalid, a target or configuration
+            path is missing or escapes the audited root, a file cannot be read
+            or parsed, or git diff collection fails.
+        RecursionError: If deeply nested Python or JSON input exceeds the
+            parser recursion limit.
+    """
     for flag, val in (
         ("--max-class-lines", args.max_class_lines),
         ("--max-class-methods", args.max_class_methods),
@@ -3332,7 +3455,16 @@ def run_audit(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for check_refactoring_safety."""
+    """Runs the CLI audit and writes the formatted report to stdout.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to None, which reads arguments from `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when audit errors
+        are reported, or `2` on fatal CLI, I/O, or parse errors.
+    """
     args = _parse_args(argv)
     try:
         code, report = run_audit(args)

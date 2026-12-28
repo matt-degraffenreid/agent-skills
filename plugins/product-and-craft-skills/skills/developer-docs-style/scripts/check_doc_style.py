@@ -12,11 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only mechanical style gate for developer documentation.
+"""Validates Markdown and HTML developer documentation against style rules DOC01 through DOC20.
 
-Checks Markdown and HTML developer documentation against portable style rules
-(DOC01-DOC20), supporting --diff-only hunk scoping and code-token parity for
-brownfield repositories, plus --public-repo leak hygiene for open-source repos.
+Supports `--diff-only` hunk scoping and code-token parity for brownfield
+repositories, as well as `--public-repo` leak hygiene for open-source
+repositories.
 
 Typical usage:
     python3 -B scripts/check_doc_style.py docs/ --strict
@@ -62,7 +62,16 @@ SKIP_DIRS: frozenset[str] = frozenset({
 
 @dataclasses.dataclass(frozen=True)
 class RuleSpec:
-    """Declarative metadata for one mechanical documentation style rule."""
+    """Holds declarative metadata for a single documentation style rule.
+
+    Attributes:
+        code: The rule identifier, such as `"DOC01"`.
+        wall: The governance wall category that owns the rule.
+        severity: The default severity level, either `"ERROR"` or `"WARNING"`.
+        summary: A one-sentence description of what the rule enforces.
+        default_instruction: The default remediation instruction shown when a
+            finding does not supply a custom one.
+    """
 
     code: str
     wall: str
@@ -217,7 +226,18 @@ RULE_SPECS: dict[str, RuleSpec] = {
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """One structured, instructional style violation."""
+    """Represents a single documentation style violation.
+
+    Attributes:
+        rule: The style rule identifier, such as `"DOC01"`.
+        wall: The governance wall category for the rule.
+        severity: The finding severity, either `"ERROR"` or `"WARNING"`.
+        file: The relative display path of the documentation file.
+        line: The 1-based line number where the violation occurred.
+        snippet: The matched text or token snippet from the source line.
+        message: The human-readable description of the style violation.
+        instruction: The actionable remediation guidance for fixing the issue.
+    """
 
     rule: str
     wall: str
@@ -229,7 +249,11 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, object]:
-        """Serializes the finding to a JSON-compatible dictionary."""
+        """Converts the finding into a JSON-serializable dictionary.
+
+        Returns:
+            A dictionary mapping each finding attribute to its value.
+        """
         return {
             'rule': self.rule,
             'wall': self.wall,
@@ -244,7 +268,16 @@ class Finding:
 
 @dataclasses.dataclass
 class DiffFileInfo:
-    """Diff metadata for one file in --diff-only mode."""
+    """Holds Git diff hunk metadata for a file checked in diff-only mode.
+
+    Attributes:
+        touched_lines: The set of 1-based line numbers added or modified in the
+            diff.
+        removed_lines: A list of raw line strings removed in the diff.
+        added_lines: A list of raw line strings added in the diff.
+        first_added_line: The 1-based line number of the first added line in
+            the file.
+    """
 
     touched_lines: set[int]
     removed_lines: list[str]
@@ -2328,7 +2361,17 @@ def _render_output(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for the read-only developer documentation style gate."""
+    """Runs the developer documentation style gate CLI and prints the report.
+
+    Args:
+        argv: Optional. A sequence of command-line arguments to parse. Defaults
+            to None, which reads arguments from `sys.argv`.
+
+    Returns:
+        The process exit code: 0 when all checks pass or `--list-rules` is
+        requested, 1 when style findings fail the gate, or 2 when targets are
+        missing or cannot be resolved.
+    """
     args = _parse_args(argv)
     if args.list_rules:
         _render_rules(args.output_format)
