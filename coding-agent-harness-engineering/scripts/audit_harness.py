@@ -12,17 +12,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Read-only deterministic auditor for coding-agent harness configurations.
+"""Audits coding-agent harness configurations and repositories against fitness rules.
 
-Audits harness manifests (`harness.json`) and Python repositories against six
+Inspects harness manifests (`harness.json`) and Python repositories against six
 structural and architectural fitness rules (`HRN01`-`HRN06`):
 
-  - HRN01: Feedforward-only structural rule missing computational sensor
-  - HRN02: Non-actionable sensor diagnostic lacking agent self-correction text
-  - HRN03: Architectural dependency fitness violation (`layer_rules`)
-  - HRN04: Missing left-shifted fast computational sensor (<= 10s)
-  - HRN05: Inferential sensor substituting for a deterministic check
-  - HRN06: Ambient affordance / file length / McCabe complexity drift
+  - HRN01: Feedforward-only structural rule missing a computational sensor.
+  - HRN02: Non-actionable sensor diagnostic lacking agent self-correction text.
+  - HRN03: Architectural dependency fitness violation (`layer_rules`).
+  - HRN04: Missing left-shifted fast computational sensor (<= 10 seconds).
+  - HRN05: Inferential sensor substituting for a deterministic check.
+  - HRN06: Ambient affordance, file length, or McCabe complexity drift.
 
 Typical usage:
 
@@ -93,9 +93,22 @@ _RENAME_TO_PREFIX = "rename to "
 
 
 class HarnessUsageError(Exception):
-    """Structured exit-2 usage, config, git, or parse error."""
+    """Represents a structured CLI, config, git, or parse error with exit code 2.
+
+    Attributes:
+        code: The machine-readable error identifier.
+        message: The human-readable description of the failure.
+        instruction: The actionable remediation step for the caller.
+    """
 
     def __init__(self, code: str, message: str, instruction: str) -> None:
+        """Creates a structured usage error with remediation guidance.
+
+        Args:
+            code: The machine-readable error identifier.
+            message: The human-readable description of the failure.
+            instruction: The actionable remediation step for the caller.
+        """
         super().__init__(message)
         self.code = code
         self.message = message
@@ -104,7 +117,16 @@ class HarnessUsageError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Finding:
-    """Single deterministic harness finding with self-correction guidance."""
+    """Represents a single deterministic harness finding with remediation guidance.
+
+    Attributes:
+        severity: The finding severity level, such as `ERROR` or `WARNING`.
+        code: The rule identifier, such as `HRN01` through `HRN06`.
+        wall: The harness fitness category associated with the rule.
+        path: The repo-relative file path and optional line location.
+        message: The description of the detected harness violation.
+        instruction: The actionable self-correction guidance for the finding.
+    """
 
     severity: str
     code: str
@@ -114,7 +136,12 @@ class Finding:
     instruction: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serializes finding into the shared CLI JSON report schema."""
+        """Converts the finding into the shared CLI JSON report dictionary.
+
+        Returns:
+            A dictionary mapping each finding attribute name to its string
+            value.
+        """
         return dataclasses.asdict(self)
 
 
@@ -164,13 +191,33 @@ def _emit_exit2(
 
 
 class JsonAwareArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser emitting structured JSON on usage errors when --json is set."""
+    """Parses CLI arguments and emits structured JSON errors when `--json` is set."""
 
     def __init__(self, *args: Any, raw_argv: Sequence[str] = (), **kwargs: Any) -> None:
+        """Creates an argument parser aware of the `--json` output flag.
+
+        Args:
+            *args: The positional arguments forwarded to
+                `argparse.ArgumentParser`.
+            raw_argv: Optional. The raw CLI argument sequence inspected for
+                `--json` before full parsing completes. Defaults to an empty
+                tuple.
+            **kwargs: The keyword arguments forwarded to
+                `argparse.ArgumentParser`.
+        """
         super().__init__(*args, **kwargs)
         self._raw_argv = tuple(raw_argv)
 
     def error(self, message: str) -> NoReturn:
+        """Emits a structured CLI usage error and exits with status code 2.
+
+        Args:
+            message: The argument parsing error message.
+
+        Raises:
+            SystemExit: Always raised with status code 2 after writing the
+                error payload.
+        """
         _emit_exit2(
             "CLI_USAGE_ERROR",
             message,
@@ -1330,7 +1377,33 @@ def run_audit(
     changed_files_csv: str | None,
     strict: bool,
 ) -> dict[str, Any]:
-    """Executes the full read-only harness audit and returns a report dict."""
+    """Audits a repository and harness manifest and returns a structured report.
+
+    Args:
+        repo: The root directory of the repository to audit.
+        explicit_manifest: Optional. The path to `harness.json`. Defaults to
+            `None`, which auto-discovers `<repo>/harness.json` if present.
+        diff_only: If true, scopes Python AST checks to git-changed and
+            untracked files relative to `base_ref`. If false, audits all
+            discovered Python files unless `changed_files_csv` is provided.
+        base_ref: The git reference used as the diff baseline when `diff_only`
+            is true.
+        changed_files_csv: Optional. A comma-separated list of repo-relative
+            file paths to audit instead of discovering files via git. Defaults
+            to `None`.
+        strict: If true, promotes `WARNING` findings to `ERROR`. If false,
+            keeps `WARNING` findings non-blocking.
+
+    Returns:
+        A dictionary containing the audit summary fields (`tool`, `passed`,
+        `error_count`, `warning_count`, `diff_only`, `checked_files`, and
+        `findings`).
+
+    Raises:
+        HarnessUsageError: If `repo` is not an existing directory, the manifest
+            is missing or invalid, git diff discovery fails, or
+            `changed_files_csv` contains invalid paths.
+    """
     if not repo.is_dir():
         raise HarnessUsageError(
             "REPO_NOT_FOUND",
@@ -1429,7 +1502,20 @@ def _build_parser(raw_argv: Sequence[str]) -> JsonAwareArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint returning 0 (pass), 1 (findings), or 2 (usage/input error)."""
+    """Runs the harness audit CLI and writes the formatted report.
+
+    Args:
+        argv: Optional. The command-line argument sequence to parse. Defaults
+            to `None`, which reads `sys.argv[1:]`.
+
+    Returns:
+        The process exit code: `0` when the audit passes, `1` when error
+        findings are reported, or `2` when a usage, manifest, git, or parse
+        error occurs.
+
+    Raises:
+        SystemExit: If CLI argument parsing fails or `--help` is requested.
+    """
     raw_argv = tuple(sys.argv[1:] if argv is None else argv)
     parser = _build_parser(raw_argv)
     args = parser.parse_args(raw_argv)
