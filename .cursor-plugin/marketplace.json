@@ -1,0 +1,134 @@
+{
+  "name": "agent-skills",
+  "owner": {
+    "name": "agent-skills maintainers"
+  },
+  "metadata": {
+    "description": "Production-tested, portable AI coding agent skills, deterministic Python validation gates, and multi-stage autonomous SDLC rubrics. 47 skills across engineering, agent architecture, autonomous delivery, and product craft.",
+    "version": "1.1.0"
+  },
+  "plugins": [
+    {
+      "name": "engineering-skills",
+      "source": "plugins/engineering-skills",
+      "description": "27 core engineering skills covering Spec-Driven Design (SDD), execution kickoff, adversarial TDD/diff/artifact review, release gating, atomic Conventional Commits, codebase onboarding, contract verification, deterministic simulation, evolutionary API and DB migrations, legacy characterization, data contracts, feature toggles, observability, event-driven/CQRS, distributed coordination, resilience, DDD, safe refactoring, ADRs, continuous delivery, modular frontends, and mechanical sympathy.",
+      "version": "1.1.0",
+      "author": {
+        "name": "agent-skills maintainers",
+        "url": "https://github.com/matt-degraffenreid/agent-skills"
+      },
+      "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+      "repository": "https://github.com/matt-degraffenreid/agent-skills",
+      "license": "Apache-2.0",
+      "keywords": [
+        "sdd",
+        "tdd",
+        "code-review",
+        "conventional-commits",
+        "architecture",
+        "contract-testing",
+        "deterministic-simulation",
+        "evolutionary-architecture",
+        "strangler-fig",
+        "tests-as-data",
+        "humble-object",
+        "legacy-modernization",
+        "characterization-testing",
+        "data-contracts",
+        "data-mesh",
+        "feature-toggles",
+        "observability",
+        "event-driven",
+        "cqrs",
+        "distributed-systems",
+        "resilience",
+        "circuit-breaker",
+        "database-migrations",
+        "ddd",
+        "bounded-context",
+        "codemods",
+        "refactoring",
+        "adr",
+        "fitness-functions",
+        "continuous-delivery",
+        "cd4ml",
+        "frontend-architecture",
+        "design-tokens",
+        "micro-frontends",
+        "mechanical-sympathy",
+        "performance"
+      ]
+    },
+    {
+      "name": "agent-architecture-skills",
+      "source": "plugins/agent-architecture-skills",
+      "description": "7 agent design skills covering Tools vs. Skills vs. Sub-Agents boundary architecture, persistent cognitive memory and ledger patterns, coding agent harness engineering, durable WAL/replay agent execution, agentic security boundaries, LLM DSL and structured boundaries, and orchestrator working-memory budgets.",
+      "version": "1.1.0",
+      "author": {
+        "name": "agent-skills maintainers",
+        "url": "https://github.com/matt-degraffenreid/agent-skills"
+      },
+      "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+      "repository": "https://github.com/matt-degraffenreid/agent-skills",
+      "license": "Apache-2.0",
+      "keywords": [
+        "agents",
+        "adk",
+        "mcp",
+        "memory",
+        "architecture",
+        "harness-engineering",
+        "durable-execution",
+        "wal",
+        "agentic-security",
+        "threat-modeling",
+        "dsl",
+        "structured-prompts",
+        "orchestration",
+        "context-budget"
+      ]
+    },
+    {
+      "name": "autonomous-sdlc-skills",
+      "source": "plugins/autonomous-sdlc-skills",
+      "description": "10 end-to-end autonomous SDLC pipeline skills covering PM intake and PRD synthesis, codebase reconnaissance, system architecture, DAG ticket sharding, Dev and QA stations, factory orchestration, spin watchdogs, UX and docs parity, and postmortem audits.",
+      "version": "1.1.0",
+      "author": {
+        "name": "agent-skills maintainers",
+        "url": "https://github.com/matt-degraffenreid/agent-skills"
+      },
+      "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+      "repository": "https://github.com/matt-degraffenreid/agent-skills",
+      "license": "Apache-2.0",
+      "keywords": [
+        "sdlc",
+        "orchestration",
+        "tdd",
+        "qa",
+        "watchdogs",
+        "sharding"
+      ]
+    },
+    {
+      "name": "product-and-craft-skills",
+      "source": "plugins/product-and-craft-skills",
+      "description": "3 product, UX, and documentation craft skills covering Laws of UX and Material 3 accessibility, build-vs-buy technical evaluation, and developer documentation style and technical writing.",
+      "version": "1.1.0",
+      "author": {
+        "name": "agent-skills maintainers",
+        "url": "https://github.com/matt-degraffenreid/agent-skills"
+      },
+      "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+      "repository": "https://github.com/matt-degraffenreid/agent-skills",
+      "license": "Apache-2.0",
+      "keywords": [
+        "ux",
+        "product",
+        "evaluation",
+        "documentation",
+        "technical-writing",
+        "style-guide"
+      ]
+    }
+  ]
+}

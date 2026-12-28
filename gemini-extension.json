@@ -1,0 +1,5 @@
+{
+  "name": "agent-skills",
+  "version": "1.1.0",
+  "description": "Production-tested, portable AI coding agent skills, deterministic Python validation gates, and multi-stage autonomous SDLC rubrics. 47 skills across engineering, agent architecture, autonomous delivery, and product craft."
+}

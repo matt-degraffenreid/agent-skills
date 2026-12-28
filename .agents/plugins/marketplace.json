@@ -1,0 +1,56 @@
+{
+  "name": "agent-skills",
+  "interface": {
+    "displayName": "Agent Skills"
+  },
+  "plugins": [
+    {
+      "name": "engineering-skills",
+      "source": {
+        "source": "local",
+        "path": "./plugins/engineering-skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "agent-architecture-skills",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-architecture-skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "autonomous-sdlc-skills",
+      "source": {
+        "source": "local",
+        "path": "./plugins/autonomous-sdlc-skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "product-and-craft-skills",
+      "source": {
+        "source": "local",
+        "path": "./plugins/product-and-craft-skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
