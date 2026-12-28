@@ -1,0 +1,23 @@
+{
+  "name": "autonomous-sdlc-skills",
+  "version": "1.1.0",
+  "description": "10 end-to-end autonomous SDLC pipeline skills covering PM intake and PRD synthesis, codebase reconnaissance, system architecture, DAG ticket sharding, Dev and QA stations, factory orchestration, spin watchdogs, UX and docs parity, and postmortem audits.",
+  "author": {
+    "name": "agent-skills maintainers",
+    "url": "https://github.com/matt-degraffenreid/agent-skills"
+  },
+  "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+  "repository": "https://github.com/matt-degraffenreid/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "sdlc",
+    "orchestration",
+    "tdd",
+    "qa",
+    "watchdogs",
+    "sharding"
+  ],
+  "displayName": "Autonomous SDLC Skills",
+  "documentationUrl": "https://github.com/matt-degraffenreid/agent-skills",
+  "supportUrl": "https://github.com/matt-degraffenreid/agent-skills/issues"
+}

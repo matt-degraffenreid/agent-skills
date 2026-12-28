@@ -1,0 +1,23 @@
+{
+  "name": "product-and-craft-skills",
+  "version": "1.1.0",
+  "description": "3 product, UX, and documentation craft skills covering Laws of UX and Material 3 accessibility, build-vs-buy technical evaluation, and developer documentation style and technical writing.",
+  "author": {
+    "name": "agent-skills maintainers",
+    "url": "https://github.com/matt-degraffenreid/agent-skills"
+  },
+  "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+  "repository": "https://github.com/matt-degraffenreid/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "ux",
+    "product",
+    "evaluation",
+    "documentation",
+    "technical-writing",
+    "style-guide"
+  ],
+  "displayName": "Product, UX & Docs Skills",
+  "documentationUrl": "https://github.com/matt-degraffenreid/agent-skills",
+  "supportUrl": "https://github.com/matt-degraffenreid/agent-skills/issues"
+}

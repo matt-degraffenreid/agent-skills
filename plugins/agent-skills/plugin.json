@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-skills",
+  "version": "1.1.0",
+  "description": "Production-tested, portable AI coding agent skills, deterministic Python validation gates, and multi-stage autonomous SDLC rubrics. 47 skills across engineering, agent architecture, autonomous delivery, and product craft.",
+  "author": {
+    "name": "agent-skills maintainers",
+    "url": "https://github.com/matt-degraffenreid/agent-skills"
+  },
+  "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+  "repository": "https://github.com/matt-degraffenreid/agent-skills",
+  "license": "Apache-2.0",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Agent Skills",
+        "shortDescription": "Engineering & AI agent skills",
+        "longDescription": "Production-tested, portable AI coding agent skills, deterministic Python validation gates, and multi-stage autonomous SDLC rubrics. 47 skills across engineering, agent architecture, autonomous delivery, and product craft.\n\n47 portable skills and 27 pure-stdlib Python CLI verification gates covering Spec-Driven Design, adversarial TDD and code review, evolutionary architecture, agent harness engineering, durable execution, autonomous SDLC pipelines, and product/documentation craft.",
+        "developerName": "agent-skills maintainers",
+        "category": "Developer Tools",
+        "capabilities": [],
+        "websiteURL": "https://github.com/matt-degraffenreid/agent-skills",
+        "supportURL": "https://github.com/matt-degraffenreid/agent-skills/issues",
+        "defaultPrompt": [
+          "Draft a 10-section Spec-Driven Design specification and validate it before coding.",
+          "Audit this pull request diff for P0/P1 defects, edge cases, and contract drift.",
+          "Decompose my staged changes into atomic Conventional Commits and verify them."
+        ]
+      }
+    }
+  }
+}

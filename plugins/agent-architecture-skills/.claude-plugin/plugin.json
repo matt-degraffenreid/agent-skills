@@ -1,0 +1,31 @@
+{
+  "name": "agent-architecture-skills",
+  "version": "1.1.0",
+  "description": "7 agent design skills covering Tools vs. Skills vs. Sub-Agents boundary architecture, persistent cognitive memory and ledger patterns, coding agent harness engineering, durable WAL/replay agent execution, agentic security boundaries, LLM DSL and structured boundaries, and orchestrator working-memory budgets.",
+  "author": {
+    "name": "agent-skills maintainers",
+    "url": "https://github.com/matt-degraffenreid/agent-skills"
+  },
+  "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+  "repository": "https://github.com/matt-degraffenreid/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "adk",
+    "mcp",
+    "memory",
+    "architecture",
+    "harness-engineering",
+    "durable-execution",
+    "wal",
+    "agentic-security",
+    "threat-modeling",
+    "dsl",
+    "structured-prompts",
+    "orchestration",
+    "context-budget"
+  ],
+  "displayName": "Agent Architecture Skills",
+  "documentationUrl": "https://github.com/matt-degraffenreid/agent-skills",
+  "supportUrl": "https://github.com/matt-degraffenreid/agent-skills/issues"
+}

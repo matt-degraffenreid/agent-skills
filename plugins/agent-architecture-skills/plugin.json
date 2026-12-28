@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-architecture-skills",
+  "version": "1.1.0",
+  "description": "7 agent design skills covering Tools vs. Skills vs. Sub-Agents boundary architecture, persistent cognitive memory and ledger patterns, coding agent harness engineering, durable WAL/replay agent execution, agentic security boundaries, LLM DSL and structured boundaries, and orchestrator working-memory budgets.",
+  "author": {
+    "name": "agent-skills maintainers",
+    "url": "https://github.com/matt-degraffenreid/agent-skills"
+  },
+  "homepage": "https://github.com/matt-degraffenreid/agent-skills",
+  "repository": "https://github.com/matt-degraffenreid/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "adk",
+    "mcp",
+    "memory",
+    "architecture",
+    "harness-engineering",
+    "durable-execution",
+    "wal",
+    "agentic-security",
+    "threat-modeling",
+    "dsl",
+    "structured-prompts",
+    "orchestration",
+    "context-budget"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Agent Architecture Skills",
+        "shortDescription": "Harnesses, memory & security",
+        "longDescription": "7 agent design skills covering Tools vs. Skills vs. Sub-Agents boundary architecture, persistent cognitive memory and ledger patterns, coding agent harness engineering, durable WAL/replay agent execution, agentic security boundaries, LLM DSL and structured boundaries, and orchestrator working-memory budgets.",
+        "developerName": "agent-skills maintainers",
+        "category": "Developer Tools",
+        "capabilities": [],
+        "websiteURL": "https://github.com/matt-degraffenreid/agent-skills",
+        "supportURL": "https://github.com/matt-degraffenreid/agent-skills/issues",
+        "defaultPrompt": [
+          "Decide whether this capability belongs in a tool, a skill, or a sub-agent.",
+          "Audit this repository's coding agent harness for feedforward guides and sensors.",
+          "Review our multi-agent workflow for WAL replay safety and working-memory budgets."
+        ]
+      }
+    }
+  }
+}
